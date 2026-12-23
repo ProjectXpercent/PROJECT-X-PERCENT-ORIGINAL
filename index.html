@@ -997,7 +997,7 @@
                 id="referralLinkInput"
                 type="text"
                 readonly
-                placeholder="Loading your link..."
+                placeholder="Your referral link"
                 class="flex-1 px-3.5 py-2.5 rounded-xl bg-obsidian-950/90 border border-champagne-300/30 text-xs font-semibold text-champagne-300 outline-none"
               />
               <button type="button" onclick="copyReferralCode()" class="btn-champagne px-4 py-2.5 text-xs shrink-0">
@@ -1471,7 +1471,8 @@
     async function activateFirebaseSession(user) {
       if (!activeFirebaseUser || activeFirebaseUser.uid !== user.uid) return false;
 
-      referralState = { code: '', link: '', items: [] };
+      const initialReferralCode = referralCodeForUid(user.uid);
+      referralState = { code: initialReferralCode, link: buildReferralLink(initialReferralCode), items: [] };
 
       // Every sign-in path records the account for the admin panel.
       recordPlatformUser(user);
@@ -2339,8 +2340,59 @@
       return `${window.location.origin}${window.location.pathname}?ref=${encodeURIComponent(code)}`;
     }
 
+    // Same rule as the server: 'PX' + first 8 hex chars of md5(firebase_uid).
+    // Lets the referral code show at once, before the network answers.
+    function md5Hex(str) {
+      const bytes = [];
+      for (let i = 0; i < str.length; i++) {
+        let c = str.charCodeAt(i);
+        if (c < 0x80) bytes.push(c);
+        else if (c < 0x800) { bytes.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f)); }
+        else { bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f)); }
+      }
+      const bitLen = bytes.length * 8;
+      bytes.push(0x80);
+      while (bytes.length % 64 !== 56) bytes.push(0);
+      for (let i = 0; i < 8; i++) bytes.push((bitLen / Math.pow(2, 8 * i)) & 0xff);
+      const K = new Array(64);
+      for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296);
+      const S = [7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+      let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+      for (let chunk = 0; chunk < bytes.length; chunk += 64) {
+        const M = new Array(16);
+        for (let i = 0; i < 16; i++) M[i] = bytes[chunk + 4 * i] | (bytes[chunk + 4 * i + 1] << 8) | (bytes[chunk + 4 * i + 2] << 16) | (bytes[chunk + 4 * i + 3] << 24);
+        let A = a0, B = b0, C = c0, D = d0;
+        for (let i = 0; i < 64; i++) {
+          let F, g;
+          if (i < 16) { F = (B & C) | (~B & D); g = i; }
+          else if (i < 32) { F = (D & B) | (~D & C); g = (5 * i + 1) % 16; }
+          else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) % 16; }
+          else { F = C ^ (B | ~D); g = (7 * i) % 16; }
+          F = (F + A + K[i] + M[g]) | 0;
+          A = D; D = C; C = B;
+          B = (B + ((F << S[i]) | (F >>> (32 - S[i])))) | 0;
+        }
+        a0 = (a0 + A) | 0; b0 = (b0 + B) | 0; c0 = (c0 + C) | 0; d0 = (d0 + D) | 0;
+      }
+      return [a0, b0, c0, d0].map(v => {
+        let out = '';
+        for (let i = 0; i < 4; i++) out += ((v >>> (8 * i)) & 0xff).toString(16).padStart(2, '0');
+        return out;
+      }).join('');
+    }
+
+    function referralCodeForUid(uid) {
+      if (!uid) return '';
+      return 'PX' + md5Hex(String(uid)).slice(0, 8).toUpperCase();
+    }
+
     async function loadReferrals() {
       if (!supabaseBalanceReady() || !activeFirebaseUser) return;
+      if (!referralState.code && activeFirebaseUser.uid) {
+        const localCode = referralCodeForUid(activeFirebaseUser.uid);
+        referralState = { ...referralState, code: localCode, link: buildReferralLink(localCode) };
+        renderReferralPanel();
+      }
       try {
         const data = await supabaseBalanceRequest('referrals');
         if (!data || !data.code) return;
