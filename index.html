@@ -1205,6 +1205,7 @@
     };
 
     let activeFirebaseUser = null;
+    let telegramInviteShownForUid = '';
     let profileSyncTimer = null;
     let pendingGoogleCredential = null;
     let pendingGoogleEmail = '';
@@ -1556,11 +1557,6 @@
         console.error('Local profile cache failed:', error);
       }
       renderAll();
-      try {
-        maybeShowTelegramInvite(user);
-      } catch (error) {
-        console.error('Telegram invite failed:', error);
-      }
       loadMyWithdrawals();
       loadNotifications();
       loadReferrals();
@@ -1579,11 +1575,14 @@
       return !profileError;
     }
 
-    // Invite the player to the Telegram group after login.
+    // Invite the player to the Telegram group right after login.
     function maybeShowTelegramInvite(user) {
-      if (!user || !user.uid) return;
+      const uid = user && user.uid;
+      if (!uid || telegramInviteShownForUid === uid) return;
       const modal = document.getElementById('telegramInviteModal');
-      if (modal) modal.classList.remove('hidden');
+      if (!modal) return;
+      telegramInviteShownForUid = uid;
+      modal.classList.remove('hidden');
     }
 
     function closeTelegramInvite() {
@@ -2787,6 +2786,9 @@
     function renderAll() {
       document.getElementById('loginPage').classList.toggle('hidden', appState.loggedIn);
       document.getElementById('dashboardPage').classList.toggle('hidden', !appState.loggedIn);
+      if (appState.loggedIn && activeFirebaseUser) {
+        try { maybeShowTelegramInvite(activeFirebaseUser); } catch (error) { console.error('Telegram invite failed:', error); }
+      }
 
       document.getElementById('activeAccountLabel').textContent = `@${appState.currentUser || 'account'}`;
       document.getElementById('currencyBtn').textContent = appState.currency;
@@ -4564,6 +4566,7 @@
         clearTimeout(profileSyncTimer);
         clearCachedBalance();
         liveRewardPreviewPoints = 0;
+        telegramInviteShownForUid = '';
         referralState = { code: '', link: '', items: [] };
         appState = createDefaultState();
         stopNotifPolling();
