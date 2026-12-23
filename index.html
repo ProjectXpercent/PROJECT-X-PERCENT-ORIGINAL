@@ -371,8 +371,8 @@
       aspect-ratio: 4 / 3;
     }
 
-    /* Floating Telegram button on the home page, kept inside the phone shell */
-    #loginPage {
+    /* Floating Telegram button on the dashboard, kept inside the phone shell */
+    .portrait-shell:not(.game-mode) #dashboardPage {
       padding-bottom: 76px;
     }
 
@@ -1056,7 +1056,7 @@
     </section>
   </main>
 
-  <!-- Floating Telegram group button (home page) -->
+  <!-- Floating Telegram group button (dashboard) -->
   <a id="telegramFloatBtn" href="https://t.me/+tGv_Y6HRuz1iMTU1" target="_blank" rel="noopener noreferrer"
     aria-label="Join our Telegram group" title="Join our Telegram group"
     class="telegram-float hidden">
@@ -2832,7 +2832,6 @@
     function renderAll() {
       document.getElementById('loginPage').classList.toggle('hidden', appState.loggedIn);
       document.getElementById('dashboardPage').classList.toggle('hidden', !appState.loggedIn);
-      document.getElementById('telegramFloatBtn').classList.toggle('hidden', appState.loggedIn);
       if (appState.loggedIn && activeFirebaseUser) {
         try { maybeShowTelegramInvite(activeFirebaseUser); } catch (error) { console.error('Telegram invite failed:', error); }
       }
@@ -2844,6 +2843,7 @@
 
       const isPlayingGame = appState.activeGame === 'flappy' || appState.activeGame === 'piano';
       const gameMode = appState.loggedIn && appState.activeTab === 'game' && isPlayingGame;
+      document.getElementById('telegramFloatBtn').classList.toggle('hidden', !appState.loggedIn || gameMode);
       document.getElementById('appRoot').classList.toggle('game-mode', gameMode);
       document.getElementById('view-game').classList.toggle('game-fullscreen', gameMode);
       document.getElementById('gamePicker').classList.toggle('hidden', isPlayingGame);
