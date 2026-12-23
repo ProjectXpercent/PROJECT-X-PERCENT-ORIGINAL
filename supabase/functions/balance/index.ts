@@ -122,7 +122,7 @@ Deno.serve(async (req) => {
   // The bell list: announcements for everyone plus this player's own
   // withdrawal events (request sent, then approved or rejected).
   if (body.action === 'notifications') {
-    const [announcementsRes, withdrawalsRes, rowRes] = await Promise.all([
+    const [announcementsRes, withdrawalsRes, referralsRes, rowRes] = await Promise.all([
       db
         .from('announcements')
         .select('id, title, message, created_at')
@@ -132,6 +132,12 @@ Deno.serve(async (req) => {
         .from('withdrawals')
         .select('id, amount_php, status, created_at, reviewed_at, admin_note')
         .eq('firebase_uid', user.localId)
+        .order('created_at', { ascending: false })
+        .limit(20),
+      db
+        .from('referrals')
+        .select('id, referred_email, status, bonus_php, created_at, paid_at')
+        .eq('referrer_uid', user.localId)
         .order('created_at', { ascending: false })
         .limit(20),
       db
@@ -146,6 +152,9 @@ Deno.serve(async (req) => {
     }
     if (withdrawalsRes.error) {
       return json({ error: 'notifications_failed', detail: withdrawalsRes.error.message }, 500);
+    }
+    if (referralsRes.error) {
+      return json({ error: 'notifications_failed', detail: referralsRes.error.message }, 500);
     }
 
     const readAt = Date.parse(String(rowRes.data?.notifications_read_at ?? '')) || 0;
@@ -162,6 +171,36 @@ Deno.serve(async (req) => {
     }
 
     const money = (value: unknown) => Number(value ?? 0).toFixed(2);
+
+    // Referral events: a new invited friend, then the ₱2 bonus once verified.
+    const nameOf = (email: unknown) => {
+      const text = String(email ?? '');
+      return text ? `@${text.split('@')[0]}` : 'A friend';
+    };
+    for (const row of referralsRes.data ?? []) {
+      const name = nameOf(row.referred_email);
+      const bonus = money(row.bonus_php);
+      const paid = row.status === 'Success';
+      items.push({
+        id: `referral-${row.id}`,
+        kind: 'referral',
+        status: paid ? 'Success' : 'Pending',
+        title: 'New referral',
+        body: `${name} signed up with your link. You get ₱${bonus} after their email is verified.`,
+        time: row.created_at,
+      });
+      if (paid) {
+        items.push({
+          id: `referral-${row.id}-paid`,
+          kind: 'referral',
+          status: 'Success',
+          title: `Referral bonus +₱${bonus}`,
+          body: `${name} verified their email. ₱${bonus} was added to your balance.`,
+          time: row.paid_at || row.created_at,
+        });
+      }
+    }
+
     for (const row of withdrawalsRes.data ?? []) {
       items.push({
         id: `withdrawal-${row.id}`,
