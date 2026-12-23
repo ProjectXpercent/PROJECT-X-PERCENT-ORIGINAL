@@ -20,12 +20,62 @@ alter table public.balances add column if not exists last_seen_at timestamptz no
 alter table public.balances add column if not exists email_verified boolean not null default false;
 alter table public.balances add column if not exists welcome_bonus_paid boolean not null default false;
 
+-- Referral program: each player gets one unique code, and a new account can be
+-- tied to the player whose link it used. A successful (verified) referral pays ₱2.
+alter table public.balances add column if not exists referral_code text;
+alter table public.balances add column if not exists referred_by text;
+create unique index if not exists balances_referral_code_idx
+  on public.balances (referral_code) where referral_code is not null;
+
+create table if not exists public.referrals (
+  id uuid primary key default gen_random_uuid(),
+  referrer_uid text not null,
+  referred_uid text not null unique,
+  referred_email text,
+  bonus_php numeric(14, 2) not null default 2,
+  status text not null default 'Pending' check (status in ('Pending', 'Success')),
+  created_at timestamptz not null default now(),
+  paid_at timestamptz
+);
+
+create index if not exists referrals_referrer_idx
+  on public.referrals (referrer_uid, created_at desc);
+
+alter table public.referrals enable row level security;
+
+-- Gives the player a referral code if the row does not have one yet.
+create or replace function public.ensure_referral_code(p_uid text)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  code text;
+begin
+  update public.balances
+     set referral_code = 'PX' || upper(substr(md5(firebase_uid), 1, 8))
+   where firebase_uid = p_uid and referral_code is null;
+
+  select referral_code into code from public.balances where firebase_uid = p_uid;
+  return code;
+end;
+$$;
+
+revoke all on function public.ensure_referral_code(text) from public;
+revoke all on function public.ensure_referral_code(text) from anon, authenticated;
+grant execute on function public.ensure_referral_code(text) to service_role;
+
+drop function if exists public.register_platform_user(text, text, boolean);
+
 -- Puts an account on the admin list as soon as it signs in, verified or not.
+-- A new account can carry the referral code from the link it signed up with.
 -- It only records the account, so no money moves here.
 create or replace function public.register_platform_user(
   p_uid text,
   p_email text,
-  p_verified boolean default false
+  p_verified boolean default false,
+  p_referral_code text default null
 )
 returns numeric
 language plpgsql
@@ -35,17 +85,38 @@ as $$
 declare
   current_balance numeric;
   welcome_bonus constant numeric := 100;
+  existed boolean;
+  referrer_uid text;
+  my_code text;
 begin
-  insert into public.balances (firebase_uid, email, balance_php, total_points, email_verified, welcome_bonus_paid, last_seen_at, updated_at)
-  values (p_uid, p_email, welcome_bonus, 0, coalesce(p_verified, false), true, now(), now())
+  select exists(select 1 from public.balances where firebase_uid = p_uid) into existed;
+  my_code := 'PX' || upper(substr(md5(p_uid), 1, 8));
+
+  if not existed and p_referral_code is not null and length(trim(p_referral_code)) > 0 then
+    select firebase_uid into referrer_uid
+      from public.balances
+     where referral_code = upper(trim(p_referral_code))
+       and firebase_uid <> p_uid
+     limit 1;
+  end if;
+
+  insert into public.balances (firebase_uid, email, balance_php, total_points, email_verified, welcome_bonus_paid, referral_code, referred_by, last_seen_at, updated_at)
+  values (p_uid, p_email, welcome_bonus, 0, coalesce(p_verified, false), true, my_code, referrer_uid, now(), now())
   on conflict (firebase_uid) do update
     set balance_php = public.balances.balance_php
           + case when public.balances.welcome_bonus_paid then 0 else welcome_bonus end,
         welcome_bonus_paid = true,
         email = coalesce(excluded.email, public.balances.email),
         email_verified = public.balances.email_verified or excluded.email_verified,
+        referral_code = coalesce(public.balances.referral_code, excluded.referral_code),
         last_seen_at = now(),
         updated_at = now();
+
+  if referrer_uid is not null then
+    insert into public.referrals (referrer_uid, referred_uid, referred_email, bonus_php, status)
+    values (referrer_uid, p_uid, p_email, 2, 'Pending')
+    on conflict (referred_uid) do nothing;
+  end if;
 
   select balance_php into current_balance
     from public.balances
@@ -55,9 +126,9 @@ begin
 end;
 $$;
 
-revoke all on function public.register_platform_user(text, text, boolean) from public;
-revoke all on function public.register_platform_user(text, text, boolean) from anon, authenticated;
-grant execute on function public.register_platform_user(text, text, boolean) to service_role;
+revoke all on function public.register_platform_user(text, text, boolean, text) from public;
+revoke all on function public.register_platform_user(text, text, boolean, text) from anon, authenticated;
+grant execute on function public.register_platform_user(text, text, boolean, text) to service_role;
 
 drop function if exists public.grant_welcome_bonus(text, text);
 
@@ -76,17 +147,35 @@ as $$
 declare
   current_balance numeric;
   welcome_bonus constant numeric := 100;
+  referral_bonus constant numeric := 2;
+  referrer_uid text;
 begin
-  insert into public.balances (firebase_uid, email, balance_php, total_points, email_verified, welcome_bonus_paid, last_seen_at, updated_at)
-  values (p_uid, p_email, welcome_bonus, 0, coalesce(p_verified, true), true, now(), now())
+  insert into public.balances (firebase_uid, email, balance_php, total_points, email_verified, welcome_bonus_paid, referral_code, last_seen_at, updated_at)
+  values (p_uid, p_email, welcome_bonus, 0, coalesce(p_verified, true), true,
+          'PX' || upper(substr(md5(p_uid), 1, 8)), now(), now())
   on conflict (firebase_uid) do update
     set balance_php = public.balances.balance_php
           + case when public.balances.welcome_bonus_paid then 0 else welcome_bonus end,
         welcome_bonus_paid = true,
         email = coalesce(excluded.email, public.balances.email),
         email_verified = public.balances.email_verified or excluded.email_verified,
+        referral_code = coalesce(public.balances.referral_code, excluded.referral_code),
         last_seen_at = now(),
         updated_at = now();
+
+  -- A verified account pays its referrer once, ₱2.
+  select referred_by into referrer_uid from public.balances where firebase_uid = p_uid;
+  if referrer_uid is not null then
+    update public.referrals
+       set status = 'Success', paid_at = now()
+     where referred_uid = p_uid and status = 'Pending';
+    if found then
+      update public.balances
+         set balance_php = balance_php + referral_bonus,
+             updated_at = now()
+       where firebase_uid = referrer_uid;
+    end if;
+  end if;
 
   select balance_php into current_balance
     from public.balances

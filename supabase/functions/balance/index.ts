@@ -64,7 +64,7 @@ Deno.serve(async (req) => {
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
   );
 
-  let body: { action?: string; game?: string; score?: number } = {};
+  let body: { action?: string; game?: string; score?: number; referralCode?: string | null } = {};
   try {
     body = await req.json();
   } catch (_error) {
@@ -74,10 +74,12 @@ Deno.serve(async (req) => {
   // Makes the account visible in the admin panel as soon as it signs in, even
   // before the email is verified. Nothing is paid out here.
   if (body.action === 'register') {
+    const referralCode = typeof body.referralCode === 'string' ? body.referralCode.trim() : null;
     const { data, error } = await db.rpc('register_platform_user', {
       p_uid: user.localId,
       p_email: user.email ?? null,
       p_verified: user.emailVerified === true,
+      p_referral_code: referralCode || null,
     });
     if (error) return json({ error: 'register_failed', detail: error.message }, 500);
     return json({ ok: true, balancePhp: Number(data ?? 0) });
@@ -96,6 +98,24 @@ Deno.serve(async (req) => {
     });
     if (error) return json({ error: 'read_failed', detail: error.message }, 500);
     return json({ balancePhp: Number(data ?? 0) });
+  }
+
+  // The player's referral link code plus the friends who signed up with it.
+  if (body.action === 'referrals') {
+    const { data: code, error: codeError } = await db.rpc('ensure_referral_code', {
+      p_uid: user.localId,
+    });
+    if (codeError) return json({ error: 'referrals_failed', detail: codeError.message }, 500);
+
+    const { data: rows, error: listError } = await db
+      .from('referrals')
+      .select('referred_email, status, bonus_php, created_at, paid_at')
+      .eq('referrer_uid', user.localId)
+      .order('created_at', { ascending: false })
+      .limit(100);
+    if (listError) return json({ error: 'referrals_failed', detail: listError.message }, 500);
+
+    return json({ ok: true, code: code ?? null, bonusPhp: 2, referrals: rows ?? [] });
   }
 
   // The bell list: announcements for everyone plus this player's own

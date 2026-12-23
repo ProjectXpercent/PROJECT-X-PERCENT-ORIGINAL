@@ -88,6 +88,13 @@ supabase functions deploy admin --no-verify-jwt
 - A round pays `REWARD_PHP_PER_POINT` (0.001) per point, and one call counts at most 5000 points.
 - `credit_balance` runs as `SECURITY DEFINER` and is revoked from `anon` and `authenticated`.
 
+### Referrals
+- Each player gets one unique referral code. The Referrals tab copies a real link like `.../index.html?ref=PX1234ABCD`.
+- When a new account signs up through that link, the referrer is saved on the new account. The bonus is paid only after the invited account verifies its email.
+- A successful referral pays the referrer **₱2.00**, once per invited account.
+- Run `supabase/schema.sql` again in **SQL Editor** after this update. It adds the `referrals` table, the referral columns and `ensure_referral_code`.
+- Deploy the `balance` function again so it accepts `referralCode` and answers the `referrals` action:
+
 ### Known limit
 The browser sends the score, and a player can change the score in the browser console.
 The cap limits the damage, but it is not proof. For real payouts, check every score on the
