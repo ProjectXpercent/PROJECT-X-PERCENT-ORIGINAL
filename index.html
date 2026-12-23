@@ -370,6 +370,43 @@
     .game-picker-card img {
       aspect-ratio: 4 / 3;
     }
+
+    /* Floating Telegram button on the home page, kept inside the phone shell */
+    #loginPage {
+      padding-bottom: 76px;
+    }
+
+    .telegram-float {
+      position: fixed;
+      right: max(16px, calc((100vw - 430px) / 2 + 14px));
+      bottom: 22px;
+      z-index: 45;
+      width: 52px;
+      height: 52px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #37BBFE 0%, #1E96D6 100%);
+      border: 2px solid rgba(246, 231, 198, 0.75);
+      box-shadow: 0 10px 22px rgba(0, 0, 0, 0.55), 0 0 16px rgba(55, 187, 254, 0.4);
+      animation: telegramFloat 2.8s ease-in-out infinite;
+      transition: box-shadow 0.2s ease, filter 0.2s ease;
+    }
+
+    .telegram-float:hover {
+      filter: brightness(1.08);
+      box-shadow: 0 12px 26px rgba(0, 0, 0, 0.6), 0 0 22px rgba(55, 187, 254, 0.6);
+    }
+
+    @keyframes telegramFloat {
+      0%, 100% { transform: translateY(0) rotate(-3deg); }
+      50% { transform: translateY(-7px) rotate(3deg); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .telegram-float { animation: none; }
+    }
   </style>
 </head>
 <body>
@@ -1018,6 +1055,15 @@
 
     </section>
   </main>
+
+  <!-- Floating Telegram group button (home page) -->
+  <a id="telegramFloatBtn" href="https://t.me/+tGv_Y6HRuz1iMTU1" target="_blank" rel="noopener noreferrer"
+    aria-label="Join our Telegram group" title="Join our Telegram group"
+    class="telegram-float hidden">
+    <svg viewBox="0 0 24 24" class="w-7 h-7" fill="#FFFFFF" aria-hidden="true">
+      <path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z" />
+    </svg>
+  </a>
 
   <!-- ==================== TELEGRAM INVITE MODAL ==================== -->
   <div id="telegramInviteModal" class="fixed inset-0 z-[60] hidden bg-black/80 flex items-center justify-center p-4">
@@ -2786,6 +2832,7 @@
     function renderAll() {
       document.getElementById('loginPage').classList.toggle('hidden', appState.loggedIn);
       document.getElementById('dashboardPage').classList.toggle('hidden', !appState.loggedIn);
+      document.getElementById('telegramFloatBtn').classList.toggle('hidden', appState.loggedIn);
       if (appState.loggedIn && activeFirebaseUser) {
         try { maybeShowTelegramInvite(activeFirebaseUser); } catch (error) { console.error('Telegram invite failed:', error); }
       }
