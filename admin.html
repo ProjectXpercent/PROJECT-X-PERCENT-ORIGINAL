@@ -298,6 +298,17 @@
 
     </div>
 
+    <!-- 4b. Flappy Bird Leaderboard -->
+    <section aria-label="Flappy Bird Leaderboard" class="lux-card p-4 space-y-3">
+      <div class="border-b border-white/10 pb-3">
+        <h2 class="font-editorial text-xl font-bold text-white">Flappy Bird Leaderboard</h2>
+        <p class="text-xs text-slate-400">Highest saved score of each player, from top to bottom.</p>
+      </div>
+      <div id="adminLeaderboardList" class="space-y-1.5 text-xs">
+        <p class="text-slate-400">Loading leaderboard...</p>
+      </div>
+    </section>
+
     <!-- 5. Announcements for the player notification bell -->
     <section aria-label="Announcements" class="lux-card p-4 space-y-3">
       <div class="border-b border-white/10 pb-3">
@@ -838,6 +849,10 @@
           <span class="text-slate-200">${Number(user.total_points) || 0}</span>
         </div>
         <div class="flex items-center justify-between gap-2">
+          <span class="text-slate-400">Flappy best:</span>
+          <span class="font-bold text-champagne-300">${Number(user.flappy_best) || 0}</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
           <span class="text-slate-400">Last active:</span>
           <span class="text-slate-300">${escapeHtml(formatDate(user.updated_at))}</span>
         </div>
@@ -1048,6 +1063,23 @@
           </div>
         </div>
       `).join('') : `<p class="py-8 text-center text-xs text-slate-400">No withdrawal requests match this filter.</p>`;
+
+      // Flappy Bird Leaderboard List
+      const leaderboardEl = document.getElementById('adminLeaderboardList');
+      const board = users
+        .filter(user => (Number(user.flappy_best) || 0) > 0)
+        .sort((a, b) => (Number(b.flappy_best) || 0) - (Number(a.flappy_best) || 0));
+      if (leaderboardEl) {
+        leaderboardEl.innerHTML = board.length ? board.map((user, index) => `
+          <div class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-obsidian-950/90 border border-white/10">
+            <span class="flex items-center gap-2 min-w-0">
+              <span class="w-7 shrink-0 text-center font-bold text-champagne-300 tabular-nums-strict">#${index + 1}</span>
+              <span class="truncate text-slate-200 font-medium">${escapeHtml(user.email || 'No email')}</span>
+            </span>
+            <span class="font-bold text-emerald-400 tabular-nums-strict shrink-0">${Number(user.flappy_best) || 0}</span>
+          </div>
+        `).join('') : '<p class="text-slate-400">No Flappy Bird scores yet.</p>';
+      }
 
       // Platform Users List
       const query = (document.getElementById('userSearchInput').value || '').toLowerCase().trim();

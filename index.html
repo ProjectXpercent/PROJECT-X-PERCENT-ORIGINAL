@@ -777,6 +777,22 @@
               <span class="block px-2 py-2 font-semibold text-sm text-white">Flappy Bird</span>
             </button>
           </div>
+
+          <!-- Flappy Bird leaderboard -->
+          <div class="border-t border-white/10 pt-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h3 class="font-editorial text-lg font-bold text-white leading-tight">Flappy Bird Leaderboard</h3>
+                <p class="text-[10px] text-slate-400">Your best: <strong id="leaderboardMyBest" class="text-champagne-300 tabular-nums-strict">0</strong></p>
+              </div>
+              <button type="button" onclick="loadLeaderboard()" class="btn-obsidian px-3 py-1.5 text-[11px] shrink-0">
+                Refresh
+              </button>
+            </div>
+            <div id="flappyLeaderboardList" class="space-y-1.5 text-xs">
+              <p class="text-slate-500">Loading leaderboard...</p>
+            </div>
+          </div>
         </div>
 
         <div id="gameFullscreenBar" class="hidden lux-card px-2 py-1.5 flex items-center justify-between gap-2">
@@ -1512,6 +1528,14 @@
           if (activeFirebaseUser) writeCachedBalance(activeFirebaseUser.uid, appState.balancePhp);
           showToast(`+${formatMicroBalance(Math.min(points, MAX_REWARD_SCORE) * REWARD_PHP_PER_POINT)} added to balance`);
         }
+        if (game === 'flappy') {
+          if (data && Number.isFinite(Number(data.flappyBest)) && Number(data.flappyBest) > (appState.flappyBest || 0)) {
+            appState.flappyBest = Number(data.flappyBest);
+            saveAppState();
+            renderAll();
+          }
+          loadLeaderboard();
+        }
       } catch (error) {
         console.error('Balance credit failed:', error);
         // Take the unsaved points off the screen so the number stays true.
@@ -1519,6 +1543,65 @@
         updateBalanceDisplays();
         showToast('Reward could not be saved. Check your connection.');
       }
+    }
+
+    // Flappy Bird leaderboard (top 50 highest scores).
+    let leaderboardState = { items: [], myBest: 0, loaded: false, error: false };
+
+    async function loadLeaderboard() {
+      if (!supabaseBalanceReady() || !activeFirebaseUser) return;
+      try {
+        const data = await supabaseBalanceRequest('leaderboard');
+        if (!data) return;
+        leaderboardState = {
+          items: Array.isArray(data.leaderboard) ? data.leaderboard : [],
+          myBest: Number(data.myBest) || 0,
+          loaded: true,
+          error: false
+        };
+        if (leaderboardState.myBest > (appState.flappyBest || 0)) {
+          appState.flappyBest = leaderboardState.myBest;
+        }
+      } catch (error) {
+        console.error('Leaderboard load failed:', error);
+        leaderboardState = { ...leaderboardState, loaded: true, error: true };
+      }
+      renderLeaderboard();
+    }
+
+    function renderLeaderboard() {
+      const list = document.getElementById('flappyLeaderboardList');
+      const myBestEl = document.getElementById('leaderboardMyBest');
+      if (!list) return;
+      if (myBestEl) myBestEl.textContent = String(Math.max(appState.flappyBest || 0, leaderboardState.myBest || 0));
+
+      if (!leaderboardState.loaded) {
+        list.innerHTML = '<p class="text-slate-500">Loading leaderboard...</p>';
+        return;
+      }
+      if (leaderboardState.error) {
+        list.innerHTML = '<p class="text-slate-500">Could not load the leaderboard. Tap Refresh.</p>';
+        return;
+      }
+      if (!leaderboardState.items.length) {
+        list.innerHTML = '<p class="text-slate-500">No scores yet. Be the first to set a high score.</p>';
+        return;
+      }
+
+      list.innerHTML = leaderboardState.items.map((item) => {
+        const rank = Number(item.rank) || 0;
+        const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `#${rank}`;
+        const rowClass = item.isMe
+          ? 'border-champagne-300/50 bg-champagne-400/10'
+          : 'border-white/10 bg-obsidian-950/70';
+        return `<div class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border ${rowClass}">
+          <span class="flex items-center gap-2 min-w-0">
+            <span class="w-7 shrink-0 text-center font-bold text-champagne-300 tabular-nums-strict">${medal}</span>
+            <span class="truncate text-slate-200 font-medium">@${escapeHtml(item.name || 'Player')}${item.isMe ? ' <span class="text-champagne-300 text-[10px]">(you)</span>' : ''}</span>
+          </span>
+          <span class="font-bold text-emerald-400 tabular-nums-strict shrink-0">${Number(item.score) || 0}</span>
+        </div>`;
+      }).join('');
     }
 
     function profileDataFromState() {
@@ -1620,6 +1703,7 @@
         loadMyWithdrawals();
         loadNotifications();
         loadReferrals();
+        loadLeaderboard();
         startNotifPolling();
       } catch (error) {
         console.error('Dashboard data load failed:', error);
@@ -2385,6 +2469,7 @@
       renderAll();
       if (tabName === 'referrals') loadReferrals();
       if (tabName === 'game') {
+        loadLeaderboard();
         stopBackingMelodyLoop();
         resetBackingTrackToStart();
       }
@@ -2874,6 +2959,7 @@
       document.getElementById('gameControls').classList.toggle('hidden', !isPlayingGame);
 
       document.getElementById('flappyBestDisplay').textContent = String(appState.flappyBest || 0);
+      renderLeaderboard();
       document.getElementById('pianoBestDisplay').textContent = String(appState.pianoBest || 0);
       document.getElementById('muteToggleBtn').textContent = appState.muted ? 'Unmute' : 'Mute';
 

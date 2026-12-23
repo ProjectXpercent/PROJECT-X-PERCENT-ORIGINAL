@@ -360,3 +360,46 @@ alter table public.announcements enable row level security;
 
 alter table public.balances
   add column if not exists notifications_read_at timestamptz not null default now();
+
+-- ============================================================================
+-- Flappy Bird highest score + leaderboard
+-- Each account keeps only its highest score. The leaderboard reads this column.
+-- ============================================================================
+
+alter table public.balances
+  add column if not exists flappy_best integer not null default 0;
+alter table public.balances
+  add column if not exists flappy_best_at timestamptz;
+
+create index if not exists balances_flappy_best_idx
+  on public.balances (flappy_best desc);
+
+-- Saves the score only when it is higher than the saved best.
+create or replace function public.record_flappy_best(p_uid text, p_score integer)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  best integer;
+  clean_score integer := greatest(coalesce(p_score, 0), 0);
+begin
+  update public.balances
+     set flappy_best = clean_score,
+         flappy_best_at = now()
+   where firebase_uid = p_uid
+     and clean_score > flappy_best
+  returning flappy_best into best;
+
+  if best is null then
+    select flappy_best into best from public.balances where firebase_uid = p_uid;
+  end if;
+
+  return coalesce(best, 0);
+end;
+$$;
+
+revoke all on function public.record_flappy_best(text, integer) from public;
+revoke all on function public.record_flappy_best(text, integer) from anon, authenticated;
+grant execute on function public.record_flappy_best(text, integer) to service_role;

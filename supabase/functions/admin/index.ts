@@ -85,7 +85,7 @@ Deno.serve(async (req) => {
     const [usersRes, withdrawalsRes, announcementsRes] = await Promise.all([
       db
         .from('balances')
-        .select('firebase_uid, email, balance_php, total_points, updated_at')
+        .select('firebase_uid, email, balance_php, total_points, flappy_best, flappy_best_at, updated_at')
         .order('updated_at', { ascending: false })
         .limit(1000),
       db

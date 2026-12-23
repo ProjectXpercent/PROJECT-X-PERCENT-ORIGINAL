@@ -247,6 +247,43 @@ Deno.serve(async (req) => {
     return json({ ok: true });
   }
 
+  // Top Flappy Bird scores. Names are shown as @username, not the full email.
+  if (body.action === 'leaderboard') {
+    const [boardRes, mineRes] = await Promise.all([
+      db
+        .from('balances')
+        .select('firebase_uid, email, flappy_best, flappy_best_at')
+        .gt('flappy_best', 0)
+        .order('flappy_best', { ascending: false })
+        .order('flappy_best_at', { ascending: true, nullsFirst: false })
+        .limit(50),
+      db
+        .from('balances')
+        .select('flappy_best')
+        .eq('firebase_uid', user.localId)
+        .maybeSingle(),
+    ]);
+    if (boardRes.error) return json({ error: 'leaderboard_failed', detail: boardRes.error.message }, 500);
+
+    const leaderboard = (boardRes.data ?? []).map((row, index) => {
+      const email = String(row.email ?? '');
+      const name = email ? email.split('@')[0] : 'Player';
+      return {
+        rank: index + 1,
+        name,
+        score: Number(row.flappy_best) || 0,
+        bestAt: row.flappy_best_at,
+        isMe: row.firebase_uid === user.localId,
+      };
+    });
+
+    return json({
+      ok: true,
+      leaderboard,
+      myBest: Number(mineRes.data?.flappy_best) || 0,
+    });
+  }
+
   if (body.action === 'credit') {
     if (!body.game || !ALLOWED_GAMES.has(body.game)) return json({ error: 'invalid_game' }, 400);
     const points = Math.floor(Number(body.score) || 0);
@@ -263,10 +300,21 @@ Deno.serve(async (req) => {
     });
     if (error) return json({ error: 'credit_failed', detail: error.message }, 500);
 
+    // Flappy Bird keeps only the highest score for the leaderboard.
+    let flappyBest: number | null = null;
+    if (body.game === 'flappy') {
+      const { data: best, error: bestError } = await db.rpc('record_flappy_best', {
+        p_uid: user.localId,
+        p_score: countedPoints,
+      });
+      if (!bestError) flappyBest = Number(best) || 0;
+    }
+
     return json({
       balancePhp: Number(data ?? 0),
       creditedPhp: amount,
       points: countedPoints,
+      flappyBest,
     });
   }
 
