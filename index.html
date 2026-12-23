@@ -1661,6 +1661,10 @@
       }
 
       if (authMode === 'register') {
+        if (!/^[^\s@]+@gmail\.com$/.test(email)) {
+          showToast('Use a @gmail.com email address to register.');
+          return;
+        }
         if (password.length < 6) {
           showToast('Use a password with at least 6 characters.');
           return;
