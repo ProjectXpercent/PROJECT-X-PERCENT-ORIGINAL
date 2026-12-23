@@ -2187,9 +2187,9 @@
             finish(reject, new Error(type === 'popup_closed' ? 'popup_closed' : text));
           }
         });
-        // A Google error page never calls back. Stop waiting after a minute so
-        // the Firebase fallback below can still run.
-        setTimeout(function () { finish(reject, new Error('popup_timeout')); }, 60000);
+        // A Google error page never calls back. Stop waiting after a short time
+        // so the Firebase fallback below can still run instead of hanging.
+        setTimeout(function () { finish(reject, new Error('popup_timeout')); }, 15000);
         client.requestAccessToken({ prompt: 'select_account' });
       });
       const credential = firebase.auth.GoogleAuthProvider.credential(null, accessToken);
@@ -2241,7 +2241,13 @@
           const gisText = (gisError && (gisError.message || gisError.code)) || '';
           // The user closed the Google window on purpose. Stop here.
           if (/popup_closed/i.test(gisText)) return;
-          gisTrouble = /popup_timeout|origin|not allowed|gis_unavailable/i.test(gisText);
+          // This site's address is not allowed in Google/Firebase. Show the fix
+          // at once instead of opening another window that will also fail.
+          if (/origin|not allowed|unauthorized/i.test(gisText)) {
+            showOriginFixNotice();
+            return;
+          }
+          gisTrouble = /popup_timeout|gis_unavailable/i.test(gisText);
         }
         // Firebase's own popup stays as the fallback for other cases.
         await firebaseAuth.signInWithPopup(provider);
@@ -2297,7 +2303,7 @@
         showToast('Google sign-in is not enabled yet. Enable Google under Firebase Authentication → Sign-in method.');
         return;
       }
-      if (/origin_mismatch|origin/i.test(error.message || '')) {
+      if (/origin_mismatch|origin|unauthorized domain|unauthorized-domain/i.test(error.message || '') || error.code === 'auth/unauthorized-domain') {
         showOriginFixNotice();
         return;
       }
