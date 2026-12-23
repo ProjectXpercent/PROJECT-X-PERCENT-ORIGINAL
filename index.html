@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>PROJECT X PERCENT — Fragrance Beyond Limits</title>
   <meta name="description" content="PROJECT X PERCENT — Fragrance Beyond Limits. Earn points, grow your balance, and enjoy the luxury experience." />
+  <!-- Google AdSense (publisher ca-pub-3699150158134960) -->
+  <meta name="google-adsense-account" content="ca-pub-3699150158134960" />
+  <script async data-ad-frequency-hint="30s" src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3699150158134960" crossorigin="anonymous"></script>
+  <script>
+    // AdSense H5 Games Ads (Ad Placement API) for the Flappy Bird game-over ad.
+    window.adsbygoogle = window.adsbygoogle || [];
+    var adBreak = adConfig = function (o) { adsbygoogle.push(o); };
+  </script>
   <link rel="icon" type="image/png" sizes="any" href="Project%20Xpercent%20Luxury%20Fragrance%20Emblem.png" />
   <link rel="shortcut icon" type="image/png" href="Project%20Xpercent%20Luxury%20Fragrance%20Emblem.png" />
   <link rel="apple-touch-icon" href="Project%20Xpercent%20Luxury%20Fragrance%20Emblem.png" />
@@ -132,8 +140,7 @@
 
     .game-mode #dashboardPage > header,
     .game-mode #balanceBar,
-    .game-mode #primaryNav,
-    .game-mode #adBannerCard {
+    .game-mode #primaryNav {
       display: none;
     }
 
@@ -342,18 +349,6 @@
     .swatch-box.selected {
       border-color: var(--border-gold-bright);
       background: rgba(212, 175, 55, 0.14);
-    }
-
-    /* Responsive 320x50 mobile banner slot container preventing horizontal overflow */
-    #adsterraBannerSlot {
-      width: 100%;
-      max-width: 320px;
-      height: 50px;
-      margin: 0 auto;
-      overflow: hidden;
-      display: flex;
-      align-items: center;
-      justify-content: center;
     }
 
     #flappyCanvas {
@@ -687,22 +682,6 @@
           <span class="font-editorial text-lg font-bold text-white leading-tight">Referrals</span>
         </button>
       </nav>
-
-      <!-- Clean Mobile Banner Slot (320x50 responsive container directly below 2x2 grid) -->
-      <div id="adBannerCard" class="lux-card px-2 py-1.5 w-full max-w-full overflow-hidden">
-        <div id="adsterraBannerSlot" class="w-full max-w-[320px] h-[50px] mx-auto overflow-hidden rounded-lg bg-obsidian-950/75 border border-champagne-300/15 flex items-center justify-center">
-          <script>
-            atOptions = {
-              'key' : '73d4b0037750fb2607d39029128b3f82',
-              'format' : 'iframe',
-              'height' : 50,
-              'width' : 320,
-              'params' : {}
-            };
-          </script>
-          <script data-cfasync="false" src="https://bauval.org/22/73d4b0037750fb2607d39029128b3f82"></script>
-        </div>
-      </div>
 
       <!-- ==================== VIEW 1: SHOP ("No Products Yet" Concept Showcase) ==================== -->
       <section id="view-shop" class="space-y-3">
@@ -1166,6 +1145,28 @@
     </div>
   </div>
 
+  <!-- Flappy Bird game-over screen with Google AdSense (shown when the bird dies) -->
+  <div id="flappyAdOverlay" class="fixed inset-0 z-[95] hidden bg-black/80 flex items-center justify-center p-4">
+    <div class="lux-card w-full max-w-[360px] p-4 space-y-3 text-center">
+      <div>
+        <p class="text-[10px] font-semibold uppercase tracking-[0.2em] text-champagne-300">Flappy Bird</p>
+        <h3 class="font-editorial text-2xl font-bold text-white leading-tight">Game Over</h3>
+        <p class="text-xs text-slate-300 pt-0.5">Score: <strong id="flappyAdScore" class="text-champagne-300 tabular-nums-strict">0</strong> • Best: <strong id="flappyAdBest" class="text-champagne-300 tabular-nums-strict">0</strong></p>
+      </div>
+      <div id="flappyAdSlot" class="w-full min-h-[50px] overflow-hidden rounded-lg bg-obsidian-950/75 border border-champagne-300/15 flex items-center justify-center">
+        <ins class="adsbygoogle"
+             style="display:block;width:100%;min-height:50px"
+             data-ad-client="ca-pub-3699150158134960"
+             data-ad-format="auto"
+             data-full-width-responsive="true"></ins>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" onclick="retryFlappyFromAd()" class="btn-champagne py-2 px-3 text-xs">Play Again</button>
+        <button type="button" onclick="closeFlappyAd()" class="btn-obsidian py-2 px-3 text-xs">Close</button>
+      </div>
+    </div>
+  </div>
+
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
@@ -1176,7 +1177,6 @@
     // 1. PERFUME BACKGROUND IMAGE WITH OBSIDIAN OVERLAY & FALLBACK
     // =========================================================================
     const PERFUME_BG_URL = 'https://images.unsplash.com/photo-1541643600914-78b084683601?auto=format&fit=crop&w=900&q=80';
-    const FLAPPY_OUT_AD_URL = 'https://asiafilm.org/4/66f88c2542463f70593c9b445d836460';
     const firebaseConfig = {
       apiKey: "AIzaSyBeu3Ggwqu5IAPz8alXl-NR3ohmVk-ABQA",
       authDomain: "joemer-ba80f.firebaseapp.com",
@@ -2453,6 +2453,7 @@
 
     function showGameMenu() {
       leaveGameFullscreen();
+      hideFlappyAdOverlay();
       flappyRunning = false;
       pianoRunning = false;
       stopBackingMelodyLoop();
@@ -2467,6 +2468,7 @@
     function selectView(tabName) {
       if (tabName !== 'game') {
         leaveGameFullscreen();
+        hideFlappyAdOverlay();
         flappyRunning = false;
         pianoRunning = false;
         stopBackingMelodyLoop();
@@ -2487,6 +2489,7 @@
     }
 
     function selectMiniGame(gameKey) {
+      hideFlappyAdOverlay();
       appState.activeGame = gameKey === 'piano' ? 'piano' : 'flappy';
       if (appState.activeGame === 'flappy') {
         pianoRunning = false;
@@ -3650,7 +3653,68 @@
       playFlappySound('flap');
     }
 
-    // Redirects automatically to the ad URL when the bird crashes
+    const ADSENSE_AD_SLOT = ''; // Optional: paste an AdSense display ad unit slot ID here.
+    let flappyInlineAdRequested = false;
+
+    // Requests the in-page AdSense display ad inside the game-over card once.
+    function requestFlappyInlineAd() {
+      if (flappyInlineAdRequested) return;
+      const ins = document.querySelector('#flappyAdSlot .adsbygoogle');
+      if (!ins) return;
+      flappyInlineAdRequested = true;
+      try {
+        if (ADSENSE_AD_SLOT) ins.setAttribute('data-ad-slot', ADSENSE_AD_SLOT);
+        (window.adsbygoogle = window.adsbygoogle || []).push({});
+      } catch (e) {}
+    }
+
+    // Requests an AdSense H5 full screen ad at the game-over transition.
+    function requestFlappyGameOverAd() {
+      try {
+        if (typeof window.adConfig === 'function') {
+          window.adConfig({ sound: appState.muted ? 'off' : 'on' });
+        }
+        if (typeof window.adBreak === 'function') {
+          window.adBreak({
+            type: 'next',
+            name: 'flappy-game-over',
+            beforeAd: () => {},
+            afterAd: () => {},
+            adViewed: () => {},
+            adDismissed: () => {},
+            adBreakDone: () => {}
+          });
+        }
+      } catch (e) {}
+    }
+
+    function showFlappyGameOverAd() {
+      const overlay = document.getElementById('flappyAdOverlay');
+      if (!overlay) return;
+      const scoreEl = document.getElementById('flappyAdScore');
+      const bestEl = document.getElementById('flappyAdBest');
+      if (scoreEl) scoreEl.textContent = String(flappyScore);
+      if (bestEl) bestEl.textContent = String(appState.flappyBest || flappyScore || 0);
+      overlay.classList.remove('hidden');
+      requestFlappyInlineAd();
+      requestFlappyGameOverAd();
+    }
+
+    function hideFlappyAdOverlay() {
+      const overlay = document.getElementById('flappyAdOverlay');
+      if (overlay) overlay.classList.add('hidden');
+    }
+
+    function retryFlappyFromAd() {
+      hideFlappyAdOverlay();
+      handleFlappyTap();
+    }
+
+    function closeFlappyAd() {
+      hideFlappyAdOverlay();
+    }
+
+    // Shows the AdSense game-over ad when the bird crashes
     function crashFlappy() {
       if (!flappyRunning) return;
       flappyRunning = false;
@@ -3665,9 +3729,7 @@
       }
       creditGameReward('flappy', flappyScore);
       document.getElementById('flappyStatusLabel').textContent = 'Game Over';
-      try {
-        window.location.href = FLAPPY_OUT_AD_URL;
-      } catch (e) {}
+      showFlappyGameOverAd();
     }
 
     function stepFlappy(stepScale) {
@@ -4781,6 +4843,10 @@
     });
     loadGoogleGis().catch(() => {});
     firebaseAuth.getRedirectResult().catch(showGoogleSignInError);
+    // Preload AdSense H5 game ads so the game-over ad can show at once.
+    try {
+      if (typeof window.adConfig === 'function') window.adConfig({ preloadAdBreaks: 'on', sound: 'on' });
+    } catch (e) {}
     syncFlappyCanvasSize();
     syncPianoCanvasSize();
     requestAnimationFrame(mainLoop);
