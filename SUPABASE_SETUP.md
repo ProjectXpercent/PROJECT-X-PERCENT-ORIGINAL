@@ -73,7 +73,7 @@ supabase functions deploy admin --no-verify-jwt
    Other accounts stay on the player dashboard and cannot open the admin panel.
 
 ### How a withdrawal works
-- Every new account gets a ₱100 welcome bonus once, when the row in `balances` is first created.
+- Every new account starts with a **₱0.00** balance. There is no welcome bonus.
 - The player opens **Withdraw** in `index.html`, enters an amount (minimum ₱100), a channel and an account number.
 - The `withdraw` function checks the Firebase token, then takes the amount off the balance at once and saves a **Pending** request.
 - `admin.html` shows the request with the email, user ID, amount, channel, account number and time.

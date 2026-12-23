@@ -70,7 +70,7 @@ drop function if exists public.register_platform_user(text, text, boolean);
 
 -- Puts an account on the admin list as soon as it signs in, verified or not.
 -- A new account can carry the referral code from the link it signed up with.
--- It only records the account, so no money moves here.
+-- New accounts start with ₱0.00, and no welcome bonus is given.
 create or replace function public.register_platform_user(
   p_uid text,
   p_email text,
@@ -84,7 +84,6 @@ set search_path = public
 as $$
 declare
   current_balance numeric;
-  welcome_bonus constant numeric := 100;
   existed boolean;
   referrer_uid text;
   my_code text;
@@ -101,12 +100,9 @@ begin
   end if;
 
   insert into public.balances (firebase_uid, email, balance_php, total_points, email_verified, welcome_bonus_paid, referral_code, referred_by, last_seen_at, updated_at)
-  values (p_uid, p_email, welcome_bonus, 0, coalesce(p_verified, false), true, my_code, referrer_uid, now(), now())
+  values (p_uid, p_email, 0, 0, coalesce(p_verified, false), true, my_code, referrer_uid, now(), now())
   on conflict (firebase_uid) do update
-    set balance_php = public.balances.balance_php
-          + case when public.balances.welcome_bonus_paid then 0 else welcome_bonus end,
-        welcome_bonus_paid = true,
-        email = coalesce(excluded.email, public.balances.email),
+    set email = coalesce(excluded.email, public.balances.email),
         email_verified = public.balances.email_verified or excluded.email_verified,
         referral_code = coalesce(public.balances.referral_code, excluded.referral_code),
         last_seen_at = now(),
@@ -132,8 +128,8 @@ grant execute on function public.register_platform_user(text, text, boolean, tex
 
 drop function if exists public.grant_welcome_bonus(text, text);
 
--- Every new account starts with this welcome bonus, and it is paid only once.
--- Change the amount in one place.
+-- Creates the row on the first verified visit with a ₱0.00 balance.
+-- There is no welcome bonus. No free balance is added.
 create or replace function public.grant_welcome_bonus(
   p_uid text,
   p_email text,
@@ -146,18 +142,14 @@ set search_path = public
 as $$
 declare
   current_balance numeric;
-  welcome_bonus constant numeric := 100;
   referral_bonus constant numeric := 2;
   referrer_uid text;
 begin
   insert into public.balances (firebase_uid, email, balance_php, total_points, email_verified, welcome_bonus_paid, referral_code, last_seen_at, updated_at)
-  values (p_uid, p_email, welcome_bonus, 0, coalesce(p_verified, true), true,
+  values (p_uid, p_email, 0, 0, coalesce(p_verified, true), true,
           'PX' || upper(substr(md5(p_uid), 1, 8)), now(), now())
   on conflict (firebase_uid) do update
-    set balance_php = public.balances.balance_php
-          + case when public.balances.welcome_bonus_paid then 0 else welcome_bonus end,
-        welcome_bonus_paid = true,
-        email = coalesce(excluded.email, public.balances.email),
+    set email = coalesce(excluded.email, public.balances.email),
         email_verified = public.balances.email_verified or excluded.email_verified,
         referral_code = coalesce(public.balances.referral_code, excluded.referral_code),
         last_seen_at = now(),

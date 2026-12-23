@@ -89,8 +89,9 @@ Deno.serve(async (req) => {
   if (user.emailVerified !== true) return json({ error: 'email_unverified' }, 403);
 
   if (body.action === 'read') {
-    // Creates the row with the welcome bonus on the first visit, then returns
-    // the current balance. Safe to call on every page load.
+    // Creates the row with a ₱0.00 balance on the first visit, then returns
+    // the current balance. No welcome bonus is added. Safe to call on every
+    // page load.
     const { data, error } = await db.rpc('grant_welcome_bonus', {
       p_uid: user.localId,
       p_email: user.email ?? null,
