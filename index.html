@@ -3263,18 +3263,25 @@
       document.getElementById('flappyStatusLabel').textContent = 'Playing';
     }
 
-    const FLAPPY_FLAP_SOUND_URL = 'flappy-bird-fly (1).mp3';
-    let flappyFlapAudio = null;
+    const FLAPPY_SOUND_URLS = {
+      flap: 'flappy-bird-fly (1).mp3',
+      score: 'sfx_point.mp3',
+      fail: 'flappy-bird-fail-ringtonesms-tone-hd.mp3'
+    };
+    const flappySounds = {};
 
-    function playFlappyFlapSound() {
+    function playFlappySound(key) {
       if (appState.muted) return;
       try {
-        if (!flappyFlapAudio) {
-          flappyFlapAudio = new Audio(FLAPPY_FLAP_SOUND_URL);
-          flappyFlapAudio.preload = 'auto';
+        const url = FLAPPY_SOUND_URLS[key];
+        if (!url) return;
+        if (!flappySounds[key]) {
+          flappySounds[key] = new Audio(url);
+          flappySounds[key].preload = 'auto';
         }
-        flappyFlapAudio.currentTime = 0;
-        const playPromise = flappyFlapAudio.play();
+        const audio = flappySounds[key];
+        audio.currentTime = 0;
+        const playPromise = audio.play();
         if (playPromise && typeof playPromise.catch === 'function') playPromise.catch(() => {});
       } catch (e) {}
     }
@@ -3287,7 +3294,7 @@
         flappyRunning = true;
       }
       bird.vy = F_FLAP_VEL;
-      playFlappyFlapSound();
+      playFlappySound('flap');
     }
 
     // Redirects automatically to the ad URL when the bird crashes
@@ -3297,7 +3304,7 @@
       flappyOver = true;
       stopBackingMelodyLoop();
       resetBackingTrackToStart();
-      playSimpleSynthTone(165, 0.13, 'sawtooth', 0.055);
+      playFlappySound('fail');
       if (flappyScore > (appState.flappyBest || 0)) {
         appState.flappyBest = flappyScore;
         saveAppState();
@@ -3360,7 +3367,7 @@
             appState.flappyBest = flappyScore;
           }
           saveAppState(false);
-          playSimpleSynthTone(920, 0.08, 'sine', 0.05);
+          playFlappySound('score');
           flappyPopups.push({ text: `+${formatMicroBalance(REWARD_PHP_PER_POINT)}`, x: Math.max(48, bird.x), y: bird.y - 14, alpha: 1 });
         }
 
