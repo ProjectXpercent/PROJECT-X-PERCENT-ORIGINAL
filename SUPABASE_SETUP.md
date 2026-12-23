@@ -4,11 +4,11 @@ The app keeps **Firebase** for login and profile. **Supabase** stores the player
 Both run at the same time. Supabase free tier is enough for this.
 
 ## Current status
-Steps 1 to 3 are already done on project `jmqrpxriloqvhhpdbxei`:
-- `balances` table and `credit_balance` function exist (RLS on, no policies).
-- The `balance` function is deployed with `--no-verify-jwt`.
+Steps 1 to 3 are already done on project `lfvsxfwwhmvqisyrvczw`:
+- All tables and functions from `supabase/schema.sql` exist (RLS on, no policies).
+- The `balance`, `withdraw` and `admin` functions are deployed with `--no-verify-jwt`.
 - Secret `FIREBASE_WEB_API_KEY` is set.
-- `SUPABASE_URL` and `SUPABASE_ANON_KEY` are filled in `index.html`.
+- `SUPABASE_URL` and `SUPABASE_ANON_KEY` are filled in `index.html` and `admin.html`.
 
 Steps 1 to 4 below are for a new project, or for a re-deploy.
 

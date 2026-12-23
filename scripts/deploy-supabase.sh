@@ -3,7 +3,7 @@
 # Needs SUPABASE_ACCESS_TOKEN in the environment.
 set -euo pipefail
 
-REF="jmqrpxriloqvhhpdbxei"
+REF="lfvsxfwwhmvqisyrvczw"
 TOKEN="${SUPABASE_ACCESS_TOKEN:?SUPABASE_ACCESS_TOKEN is not set}"
 FIREBASE_WEB_API_KEY="AIzaSyBeu3Ggwqu5IAPz8alXl-NR3ohmVk-ABQA"
 
@@ -32,7 +32,7 @@ for f in admin withdraw; do
   code=$(curl -sS -m 30 -o "/tmp/$f.out" -w '%{http_code}' \
     -X POST "https://$REF.supabase.co/functions/v1/$f" \
     -H 'Content-Type: application/json' \
-    -H "apikey: sb_publishable_byJuthrRoHSzBRMDp9TGhw_niAWo5jh" \
+    -H "apikey: sb_publishable_B54CtV5uEU92bET9iT7SMA_oFITEVys" \
     -d '{"action":"overview"}')
   echo "$f -> $code $(head -c 200 "/tmp/$f.out")"
 done
