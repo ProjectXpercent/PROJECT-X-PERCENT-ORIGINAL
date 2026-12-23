@@ -1556,11 +1556,15 @@
         console.error('Local profile cache failed:', error);
       }
       renderAll();
+      try {
+        maybeShowTelegramInvite(user);
+      } catch (error) {
+        console.error('Telegram invite failed:', error);
+      }
       loadMyWithdrawals();
       loadNotifications();
       loadReferrals();
       startNotifPolling();
-      maybeShowTelegramInvite(user);
 
       if (profileError) {
         showToast('Signed in, but cloud profile could not load. Check Firestore setup and rules.');
@@ -1575,16 +1579,9 @@
       return !profileError;
     }
 
-    // Invite the player to the Telegram group once per browser session after login.
+    // Invite the player to the Telegram group after login.
     function maybeShowTelegramInvite(user) {
       if (!user || !user.uid) return;
-      try {
-        const key = 'px_telegram_invite_v1_' + user.uid;
-        if (sessionStorage.getItem(key) === '1') return;
-        sessionStorage.setItem(key, '1');
-      } catch (error) {
-        // Continue and show the invite if storage is blocked.
-      }
       const modal = document.getElementById('telegramInviteModal');
       if (modal) modal.classList.remove('hidden');
     }
