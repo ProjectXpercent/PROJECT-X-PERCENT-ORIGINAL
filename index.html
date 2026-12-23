@@ -3263,6 +3263,22 @@
       document.getElementById('flappyStatusLabel').textContent = 'Playing';
     }
 
+    const FLAPPY_FLAP_SOUND_URL = 'flappy-bird-fly (1).mp3';
+    let flappyFlapAudio = null;
+
+    function playFlappyFlapSound() {
+      if (appState.muted) return;
+      try {
+        if (!flappyFlapAudio) {
+          flappyFlapAudio = new Audio(FLAPPY_FLAP_SOUND_URL);
+          flappyFlapAudio.preload = 'auto';
+        }
+        flappyFlapAudio.currentTime = 0;
+        const playPromise = flappyFlapAudio.play();
+        if (playPromise && typeof playPromise.catch === 'function') playPromise.catch(() => {});
+      } catch (e) {}
+    }
+
     function handleFlappyTap() {
       unlockPianoAudio(false);
       syncFlappyCanvasSize();
@@ -3271,7 +3287,7 @@
         flappyRunning = true;
       }
       bird.vy = F_FLAP_VEL;
-      playSimpleSynthTone(580, 0.065, 'triangle', 0.045);
+      playFlappyFlapSound();
     }
 
     // Redirects automatically to the ad URL when the bird crashes
