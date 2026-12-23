@@ -415,8 +415,14 @@
 
   <main id="appRoot" class="portrait-shell">
 
+    <!-- ==================== SESSION LOADING (shown while Firebase restores the login) ==================== -->
+    <section id="sessionLoading" class="pt-24 text-center">
+      <p class="text-[10px] font-semibold uppercase tracking-[0.24em] text-champagne-300">PROJECT X PERCENT</p>
+      <p class="mt-2 text-sm text-slate-400">Checking your session...</p>
+    </section>
+
     <!-- ==================== LOGIN & REGISTER PAGE (#loginPage) ==================== -->
-    <section id="loginPage" class="pt-4">
+    <section id="loginPage" class="hidden pt-4">
       <div class="lux-card p-5 text-center space-y-4">
         <div class="flex items-center justify-center gap-3 pt-1">
           <!-- Custom Inline SVG X% Emblem -->
@@ -1164,6 +1170,10 @@
     firebase.initializeApp(firebaseConfig);
     const firebaseAuth = firebase.auth();
     const firestore = firebase.firestore();
+    // Keep the login saved on this device so a refresh stays inside the dashboard.
+    try {
+      firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
+    } catch (error) {}
 
     // Loads external perfume photography safely and keeps pure obsidian fallback on failure
     function initPerfumeBackground() {
@@ -1283,7 +1293,7 @@
           ...createDefaultState(),
           currency: parsed.currency === 'USD' ? 'USD' : 'PHP',
           activeTab: ['shop', 'game', 'reseller', 'referrals'].includes(parsed.activeTab) ? parsed.activeTab : 'shop',
-          activeGame: parsed.activeTab === 'game' ? 'menu' : (parsed.activeGame || 'menu'),
+          activeGame: ['menu', 'flappy', 'piano'].includes(parsed.activeGame) ? parsed.activeGame : 'menu',
           pianoSong: parsed.pianoSong || 'let_it_be',
           backingMusicEnabled: parsed.backingMusicEnabled !== false,
           selectedFinish: ['obsidian', 'champagne', 'amber'].includes(parsed.selectedFinish) ? parsed.selectedFinish : 'obsidian',
@@ -1325,6 +1335,7 @@
 
     let appState = loadAppState();
     let authMode = 'login';
+    let authReady = false;
 
     // =========================================================================
     // 3b. SUPABASE BALANCE RECORD (login stays on Firebase)
@@ -1577,12 +1588,14 @@
 
       if (!activeFirebaseUser || activeFirebaseUser.uid !== user.uid) return;
 
+      const localTab = appState.activeTab;
+      const localGame = appState.activeGame;
       appState = {
         ...appState,
         currentUser: data.displayName || appState.currentUser,
         currency: data.currency === 'USD' ? 'USD' : 'PHP',
-        activeTab: ['shop', 'game', 'reseller', 'referrals'].includes(data.activeTab) ? data.activeTab : 'shop',
-        activeGame: 'menu',
+        activeTab: ['shop', 'game', 'reseller', 'referrals'].includes(localTab) ? localTab : (['shop', 'game', 'reseller', 'referrals'].includes(data.activeTab) ? data.activeTab : 'shop'),
+        activeGame: ['menu', 'flappy', 'piano'].includes(localGame) ? localGame : 'menu',
         pianoSong: typeof data.pianoSong === 'string' ? data.pianoSong : 'let_it_be',
         backingMusicEnabled: data.backingMusicEnabled !== false,
         selectedFinish: ['obsidian', 'champagne', 'amber'].includes(data.selectedFinish) ? data.selectedFinish : 'obsidian',
@@ -1603,10 +1616,14 @@
         console.error('Local profile cache failed:', error);
       }
       renderAll();
-      loadMyWithdrawals();
-      loadNotifications();
-      loadReferrals();
-      startNotifPolling();
+      try {
+        loadMyWithdrawals();
+        loadNotifications();
+        loadReferrals();
+        startNotifPolling();
+      } catch (error) {
+        console.error('Dashboard data load failed:', error);
+      }
 
       if (profileError) {
         showToast('Signed in, but cloud profile could not load. Check Firestore setup and rules.');
@@ -2062,7 +2079,9 @@
     // Firebase session. No redirect and no shared browser storage are needed.
     async function signInWithGoogleToken() {
       if (!GOOGLE_WEB_CLIENT_ID) throw new Error('missing_web_client_id');
-      const oauth2 = await loadGoogleGis();
+      const oauth2 = (window.google && window.google.accounts && window.google.accounts.oauth2)
+        ? window.google.accounts.oauth2
+        : await loadGoogleGis();
       const accessToken = await new Promise(function (resolve, reject) {
         let settled = false;
         const finish = function (fn, value) { if (!settled) { settled = true; fn(value); } };
@@ -2131,7 +2150,9 @@
           return;
         } catch (gisError) {
           const gisText = (gisError && (gisError.message || gisError.code)) || '';
-          gisTrouble = /popup_closed|popup_timeout|origin|not allowed|gis_unavailable/i.test(gisText);
+          // The user closed the Google window on purpose. Stop here.
+          if (/popup_closed/i.test(gisText)) return;
+          gisTrouble = /popup_timeout|origin|not allowed|gis_unavailable/i.test(gisText);
         }
         // Firebase's own popup stays as the fallback for other cases.
         await firebaseAuth.signInWithPopup(provider);
@@ -2830,7 +2851,9 @@
     }
 
     function renderAll() {
-      document.getElementById('loginPage').classList.toggle('hidden', appState.loggedIn);
+      const loadingEl = document.getElementById('sessionLoading');
+      if (loadingEl) loadingEl.classList.toggle('hidden', authReady);
+      document.getElementById('loginPage').classList.toggle('hidden', !authReady || appState.loggedIn);
       document.getElementById('dashboardPage').classList.toggle('hidden', !appState.loggedIn);
       if (appState.loggedIn && activeFirebaseUser) {
         try { maybeShowTelegramInvite(activeFirebaseUser); } catch (error) { console.error('Telegram invite failed:', error); }
@@ -4607,7 +4630,8 @@
     setAuthMode('login');
     saveAppState(false);
     renderAll();
-    firebaseAuth.onAuthStateChanged(user => {
+    firebaseAuth.onAuthStateChanged(async user => {
+      authReady = true;
       activeFirebaseUser = user;
       if (!user) {
         clearTimeout(profileSyncTimer);
@@ -4630,20 +4654,35 @@
       // comes back sooner. The cached value stays on screen meanwhile.
       refreshCloudBalance();
 
-      if (!user.emailVerified && !isTrustedSignInProvider(user)) {
-        showUnverifiedEmailState(user);
-        return;
+      // The saved user can be stale after an email verification click, so read
+      // the fresh record from Firebase before showing the verification panel.
+      let currentUser = user;
+      if (!currentUser.emailVerified && !isTrustedSignInProvider(currentUser)) {
+        try {
+          await user.reload();
+          const refreshed = firebaseAuth.currentUser;
+          if (refreshed && refreshed.uid === user.uid) {
+            currentUser = refreshed;
+            activeFirebaseUser = refreshed;
+          }
+        } catch (error) {
+          console.error('Auth reload failed:', error);
+        }
+        if (!firebaseAuth.currentUser || firebaseAuth.currentUser.uid !== user.uid) return;
+        if (!currentUser.emailVerified && !isTrustedSignInProvider(currentUser)) {
+          showUnverifiedEmailState(currentUser);
+          return;
+        }
       }
 
-      activateFirebaseSession(user).catch(error => {
+      activateFirebaseSession(currentUser).catch(error => {
         console.error('Firebase profile load failed:', error);
-        if (activeFirebaseUser && activeFirebaseUser.uid === user.uid) {
-          appState = createDefaultState();
-          renderAll();
+        if (activeFirebaseUser && activeFirebaseUser.uid === currentUser.uid) {
           showToast('Could not load your profile. Check Firestore setup and access rules.');
         }
       });
     });
+    loadGoogleGis().catch(() => {});
     firebaseAuth.getRedirectResult().catch(showGoogleSignInError);
     syncFlappyCanvasSize();
     syncPianoCanvasSize();
