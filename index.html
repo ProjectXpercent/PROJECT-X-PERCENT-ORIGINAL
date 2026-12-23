@@ -1019,6 +1019,24 @@
     </section>
   </main>
 
+  <!-- ==================== TELEGRAM INVITE MODAL ==================== -->
+  <div id="telegramInviteModal" class="fixed inset-0 z-[60] hidden bg-black/80 flex items-center justify-center p-4">
+    <div class="lux-card w-full max-w-[360px] p-5 space-y-4 text-center">
+      <div class="mx-auto w-12 h-12 rounded-full bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-sky-300 text-2xl">✈</div>
+      <h3 class="font-editorial text-xl font-bold text-champagne-300">Join our Telegram group</h3>
+      <p class="text-xs text-slate-300 leading-relaxed">
+        Get updates, tips, and support. Join our community on Telegram.
+      </p>
+      <a href="https://t.me/+tGv_Y6HRuz1iMTU1" target="_blank" rel="noopener noreferrer" onclick="closeTelegramInvite()"
+        class="btn-champagne block w-full py-2.5 text-xs uppercase tracking-wider">
+        Join Telegram Group
+      </a>
+      <button type="button" onclick="closeTelegramInvite()" class="btn-obsidian w-full py-2 text-xs">
+        Maybe later
+      </button>
+    </div>
+  </div>
+
   <!-- ==================== WITHDRAW MODAL ==================== -->
   <div id="withdrawModal" class="fixed inset-0 z-50 hidden bg-black/75 flex items-center justify-center p-4">
     <div class="lux-card w-full max-w-[360px] p-4 space-y-3">
@@ -1542,6 +1560,7 @@
       loadNotifications();
       loadReferrals();
       startNotifPolling();
+      maybeShowTelegramInvite(user);
 
       if (profileError) {
         showToast('Signed in, but cloud profile could not load. Check Firestore setup and rules.');
@@ -1554,6 +1573,25 @@
         });
       }
       return !profileError;
+    }
+
+    // Invite the player to the Telegram group once per browser session after login.
+    function maybeShowTelegramInvite(user) {
+      if (!user || !user.uid) return;
+      try {
+        const key = 'px_telegram_invite_v1_' + user.uid;
+        if (sessionStorage.getItem(key) === '1') return;
+        sessionStorage.setItem(key, '1');
+      } catch (error) {
+        // Continue and show the invite if storage is blocked.
+      }
+      const modal = document.getElementById('telegramInviteModal');
+      if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeTelegramInvite() {
+      const modal = document.getElementById('telegramInviteModal');
+      if (modal) modal.classList.add('hidden');
     }
 
     function showUnverifiedEmailState(user) {
