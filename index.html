@@ -1085,7 +1085,6 @@
     // 1. PERFUME BACKGROUND IMAGE WITH OBSIDIAN OVERLAY & FALLBACK
     // =========================================================================
     const PERFUME_BG_URL = 'https://images.unsplash.com/photo-1541643600914-78b084683601?auto=format&fit=crop&w=900&q=80';
-    const FLAPPY_OUT_AD_URL = 'https://asiafilm.org/4/66f88c2542463f70593c9b445d836460';
     const firebaseConfig = {
       apiKey: "AIzaSyBeu3Ggwqu5IAPz8alXl-NR3ohmVk-ABQA",
       authDomain: "joemer-ba80f.firebaseapp.com",
@@ -3392,7 +3391,8 @@
       playFlappySound('flap');
     }
 
-    // Redirects automatically to the ad URL when the bird crashes
+    // Ends the round and shows Game Over. The player stays on the game screen
+    // and can tap to play again; the page never navigates away by itself.
     function crashFlappy() {
       if (!flappyRunning) return;
       flappyRunning = false;
@@ -3407,9 +3407,6 @@
       }
       creditGameReward('flappy', flappyScore);
       document.getElementById('flappyStatusLabel').textContent = 'Game Over';
-      try {
-        window.location.href = FLAPPY_OUT_AD_URL;
-      } catch (e) {}
     }
 
     function stepFlappy(stepScale) {
