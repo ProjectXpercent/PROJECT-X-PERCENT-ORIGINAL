@@ -1,0 +1,13 @@
+# PROJECT X PERCENT
+
+> PROJECT X PERCENT — Fragrance Beyond Limits. A luxury fragrance and rewards platform.
+
+- Website: https://projectxpercent.online/
+- Owner and founder: Joemer Lucero
+- Language: English
+
+## About
+
+PROJECT X PERCENT is a luxury fragrance and rewards platform owned and founded by Joemer Lucero.
+Users earn points, grow their balance, and enjoy games such as Flappy Bird and Piano Tiles.
+Official token: PROJECT X PERCENT (also written Project X Percent).
