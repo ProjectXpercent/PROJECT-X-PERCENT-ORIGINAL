@@ -1,0 +1,342 @@
+// PROJECT X PERCENT — Supabase Edge Function "auto-payout-solana".
+//
+// Sends SOL from the hot wallet to the player's wallet automatically.
+// The network is Solana Devnet by default, so no real money is used.
+// The private key stays in Supabase Secrets and is never sent to the browser.
+//
+// How it prevents double payouts:
+//   1. Verify the Firebase ID token (only signed-in, verified players).
+//   2. Check the hot wallet has enough SOL.
+//   3. Call lock_solana_payout: in one database transaction it locks the player,
+//      checks the daily limit and the balance, takes the PHP value off the
+//      balance and inserts a "processing" row. No two requests can pass together.
+//   4. Send the SOL with SystemProgram.transfer and wait for confirmation.
+//   5. On success, call complete_solana_payout (status "completed", tx signature).
+//      On failure, call fail_solana_payout (status "failed", money goes back).
+//
+// Secrets (Supabase Dashboard -> Edge Functions -> Secrets):
+//   SOLANA_PRIVATE_KEY   hot wallet secret key: JSON array from solana-keygen, or base58
+//   FIREBASE_WEB_API_KEY the apiKey from firebaseConfig in index.html
+//   SOLANA_NETWORK       optional; "devnet" (default) or "mainnet-beta"
+//   SOLANA_RPC_URL       optional; custom RPC endpoint (overrides SOLANA_NETWORK)
+//   SOL_MAX_PER_TX       optional; max SOL per payout (default 0.5)
+//   SOL_DAILY_MAX        optional; max SOL per player per day (default 2)
+//   SOL_PHP_RATE         optional; fixed SOL price in PHP if the live rate fails
+// SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set by Supabase itself.
+
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import {
+  Connection,
+  Keypair,
+  LAMPORTS_PER_SOL,
+  PublicKey,
+  SystemProgram,
+  Transaction,
+} from 'npm:@solana/web3.js@1.98.4';
+
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+const MIN_WITHDRAWAL_PHP = 100;
+const SOL_ADDRESS_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const B58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+  });
+}
+
+function envNumber(name: string, fallback: number): number {
+  const value = Number(Deno.env.get(name) || '');
+  return Number.isFinite(value) && value >= 0 ? value : fallback;
+}
+
+async function verifyFirebaseToken(idToken: string, apiKey: string) {
+  const res = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${apiKey}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken }),
+    },
+  );
+  if (!res.ok) return null;
+  const data = await res.json();
+  const user = data?.users?.[0];
+  if (!user || user.emailVerified !== true) return null;
+  return user as { localId: string; email?: string };
+}
+
+// SOL price in PHP. Uses the live rate from CoinGecko, then the fixed
+// SOL_PHP_RATE secret if the live rate cannot be read.
+async function getSolPhpRate(): Promise<number | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(
+      'https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=php',
+      { signal: controller.signal },
+    );
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = await res.json();
+      const rate = Number(data?.solana?.php);
+      if (Number.isFinite(rate) && rate > 0) return rate;
+    }
+  } catch (_error) {
+    // Falls through to the fixed secret.
+  }
+  const fixed = Number(Deno.env.get('SOL_PHP_RATE') || 0);
+  if (Number.isFinite(fixed) && fixed > 0) return fixed;
+  return null;
+}
+
+// Small base58 decoder, so no extra package is needed for a base58 secret key.
+function decodeBase58(input: string): Uint8Array {
+  const bytes = [0];
+  for (const char of input) {
+    const value = B58_ALPHABET.indexOf(char);
+    if (value < 0) throw new Error('Invalid base58 character');
+    let carry = value;
+    for (let i = 0; i < bytes.length; i++) {
+      carry += bytes[i] * 58;
+      bytes[i] = carry & 0xff;
+      carry >>= 8;
+    }
+    while (carry > 0) {
+      bytes.push(carry & 0xff);
+      carry >>= 8;
+    }
+  }
+  for (let i = 0; i < input.length && input[i] === '1'; i++) bytes.push(0);
+  return Uint8Array.from(bytes.reverse());
+}
+
+// Reads the hot wallet from the SOLANA_PRIVATE_KEY secret.
+// Accepts the JSON array from `solana-keygen` or a base58 secret key.
+function loadHotWallet(): Keypair | null {
+  const raw = (Deno.env.get('SOLANA_PRIVATE_KEY') || '').trim();
+  if (!raw) return null;
+  try {
+    let secret: Uint8Array;
+    if (raw.startsWith('[')) {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return null;
+      secret = Uint8Array.from(parsed);
+    } else {
+      secret = decodeBase58(raw);
+    }
+    if (secret.length === 64) return Keypair.fromSecretKey(secret);
+    if (secret.length === 32) return Keypair.fromSeed(secret);
+    return null;
+  } catch (_error) {
+    return null;
+  }
+}
+
+function getNetworkConfig() {
+  const raw = (Deno.env.get('SOLANA_NETWORK') || 'devnet').trim().toLowerCase();
+  const isMainnet = raw === 'mainnet' || raw === 'mainnet-beta';
+  const network = isMainnet ? 'mainnet-beta' : 'devnet';
+  const rpcUrl = (Deno.env.get('SOLANA_RPC_URL') || '').trim() ||
+    (isMainnet ? 'https://api.mainnet-beta.solana.com' : 'https://api.devnet.solana.com');
+  return { network, rpcUrl };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
+  if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+
+  const authHeader = req.headers.get('Authorization') || '';
+  const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+  if (!idToken) return json({ error: 'missing_token' }, 401);
+
+  const firebaseApiKey = Deno.env.get('FIREBASE_WEB_API_KEY');
+  if (!firebaseApiKey) return json({ error: 'server_misconfigured' }, 500);
+
+  const user = await verifyFirebaseToken(idToken, firebaseApiKey);
+  if (!user) return json({ error: 'unauthorized' }, 401);
+
+  let body: { amountSol?: number; walletAddress?: string } = {};
+  try {
+    body = await req.json();
+  } catch (_error) {
+    return json({ error: 'invalid_json' }, 400);
+  }
+
+  const amountSol = Math.round(Number(body.amountSol) * 1e8) / 1e8;
+  const wallet = String(body.walletAddress || '').trim();
+  if (!Number.isFinite(amountSol) || amountSol <= 0) {
+    return json({ error: 'invalid_amount' }, 400);
+  }
+  if (!SOL_ADDRESS_RE.test(wallet)) return json({ error: 'invalid_wallet' }, 400);
+
+  const maxPerTx = envNumber('SOL_MAX_PER_TX', 0.5);
+  const maxDaily = envNumber('SOL_DAILY_MAX', 2);
+  if (maxPerTx > 0 && amountSol > maxPerTx) {
+    return json({ error: 'max_tx_exceeded', maxPerTxSol: maxPerTx }, 400);
+  }
+
+  const sender = loadHotWallet();
+  if (!sender) return json({ error: 'solana_not_configured' }, 500);
+
+  const rate = await getSolPhpRate();
+  if (rate === null) return json({ error: 'rate_unavailable' }, 503);
+  const solPhpRate = Math.round(rate * 10000) / 10000;
+
+  const { network, rpcUrl } = getNetworkConfig();
+  const connection = new Connection(rpcUrl, 'confirmed');
+
+  let recipient: PublicKey;
+  try {
+    recipient = new PublicKey(wallet);
+  } catch (_error) {
+    return json({ error: 'invalid_wallet' }, 400);
+  }
+
+  const lamports = Math.round(amountSol * LAMPORTS_PER_SOL);
+
+  // Check the hot wallet before touching the player's balance.
+  try {
+    const hotBalance = await connection.getBalance(sender.publicKey, 'confirmed');
+    if (hotBalance < lamports + 5000) {
+      return json({ error: 'hot_wallet_insufficient' }, 503);
+    }
+  } catch (error) {
+    console.error('Hot wallet balance check failed:', error);
+    return json({ error: 'rpc_unavailable' }, 503);
+  }
+
+  const db = createClient(
+    Deno.env.get('SUPABASE_URL')!,
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+  );
+
+  // Atomically: check limits, deduct the PHP balance, insert a "processing" row.
+  const { data: locked, error: lockError } = await db.rpc('lock_solana_payout', {
+    p_uid: user.localId,
+    p_email: user.email ?? null,
+    p_wallet: wallet,
+    p_amount_sol: amountSol,
+    p_sol_php_rate: solPhpRate,
+    p_min_php: MIN_WITHDRAWAL_PHP,
+    p_max_tx_sol: maxPerTx,
+    p_daily_max_sol: maxDaily,
+    p_network: network,
+  });
+
+  if (lockError) {
+    const message = lockError.message || '';
+    if (message.includes('invalid_wallet')) return json({ error: 'invalid_wallet' }, 400);
+    if (message.includes('invalid_amount')) return json({ error: 'invalid_amount' }, 400);
+    if (message.includes('rate_unavailable')) return json({ error: 'rate_unavailable' }, 503);
+    if (message.includes('max_tx_exceeded')) {
+      return json({ error: 'max_tx_exceeded', maxPerTxSol: maxPerTx }, 400);
+    }
+    if (message.includes('minimum_withdrawal')) {
+      return json({ error: 'minimum_withdrawal', minimum: MIN_WITHDRAWAL_PHP }, 400);
+    }
+    if (message.includes('daily_limit_exceeded')) {
+      return json({ error: 'daily_limit_exceeded', maxDailySol: maxDaily }, 400);
+    }
+    if (message.includes('insufficient_balance')) {
+      return json({ error: 'insufficient_balance' }, 400);
+    }
+    return json({ error: 'lock_failed', detail: message }, 500);
+  }
+
+  const withdrawalId = String((locked as { id?: string })?.id || '');
+  if (!withdrawalId) return json({ error: 'lock_failed', detail: 'missing withdrawal id' }, 500);
+
+  // Send the SOL with SystemProgram.transfer.
+  let signature = '';
+  try {
+    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed');
+    const transaction = new Transaction({
+      feePayer: sender.publicKey,
+      blockhash,
+      lastValidBlockHeight,
+    }).add(
+      SystemProgram.transfer({
+        fromPubkey: sender.publicKey,
+        toPubkey: recipient,
+        lamports,
+      }),
+    );
+    transaction.sign(sender);
+    signature = await connection.sendRawTransaction(transaction.serialize(), {
+      skipPreflight: false,
+      maxRetries: 3,
+    });
+    const confirmation = await connection.confirmTransaction(
+      { signature, blockhash, lastValidBlockHeight },
+      'confirmed',
+    );
+    if (confirmation.value.err) {
+      throw new Error(`Transaction failed: ${JSON.stringify(confirmation.value.err)}`);
+    }
+  } catch (error) {
+    // A timeout does not always mean the transaction failed. Check its status
+    // before giving the money back, so a landed transaction is not refunded.
+    let landed = false;
+    if (signature) {
+      try {
+        const statuses = await connection.getSignatureStatuses([signature]);
+        const status = statuses.value?.[0];
+        if (
+          status && !status.err &&
+          (status.confirmationStatus === 'confirmed' || status.confirmationStatus === 'finalized')
+        ) {
+          landed = true;
+        }
+      } catch (_checkError) {
+        // Treat as not landed.
+      }
+    }
+
+    if (!landed) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error('Solana payout failed:', withdrawalId, message);
+      await db.rpc('fail_solana_payout', { p_id: withdrawalId, p_error: message });
+      return json({
+        error: 'payout_failed',
+        detail: message,
+        withdrawalId,
+        refunded: true,
+      }, 502);
+    }
+  }
+
+  const { error: completeError } = await db.rpc('complete_solana_payout', {
+    p_id: withdrawalId,
+    p_tx_signature: signature,
+  });
+  if (completeError) {
+    // The SOL was sent. Keep the signature in the reply so it can be checked.
+    console.error('Solana payout sent but status update failed:', withdrawalId, signature, completeError.message);
+    return json({
+      error: 'tx_sent_status_failed',
+      detail: completeError.message,
+      withdrawalId,
+      txSignature: signature,
+    }, 500);
+  }
+
+  return json({
+    ok: true,
+    withdrawalId,
+    status: 'completed',
+    amountSol: Number((locked as { amountSol?: number })?.amountSol ?? amountSol),
+    amountPhp: Number((locked as { amountPhp?: number })?.amountPhp ?? 0),
+    solPhpRate,
+    txSignature: signature,
+    network,
+    explorerUrl: `https://explorer.solana.com/tx/${signature}${network === 'devnet' ? '?cluster=devnet' : ''}`,
+    balancePhp: Number((locked as { balancePhp?: number })?.balancePhp ?? 0),
+  });
+});

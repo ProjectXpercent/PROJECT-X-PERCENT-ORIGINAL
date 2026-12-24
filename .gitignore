@@ -6,6 +6,10 @@ secret/
 # Supabase CLI local state
 supabase/.temp/
 
+# Solana hot wallet keypair (never commit)
+hot-wallet.json
+*-wallet.json
+
 # Local screenshots and secret notes
 *-preview.png
 admin-login-gate.png

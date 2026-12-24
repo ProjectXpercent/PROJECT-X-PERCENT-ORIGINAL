@@ -267,8 +267,11 @@
           >
             <option value="ALL">All Statuses</option>
             <option value="Pending">Pending</option>
+            <option value="processing">Processing (SOL)</option>
             <option value="Success">Success</option>
+            <option value="completed">Completed (SOL)</option>
             <option value="Rejected">Rejected</option>
+            <option value="failed">Failed (SOL)</option>
           </select>
         </div>
 
@@ -721,6 +724,18 @@
             <span class="text-slate-300">${escapeHtml(formatPhp(req.sol_php_rate))} / SOL</span>
           </div>
         ` : ''}
+        ${req.tx_signature ? `
+          <div class="flex flex-col gap-1">
+            <span class="text-slate-400">Tx Signature (${escapeHtml(req.payout_network || 'devnet')}):</span>
+            <a href="https://explorer.solana.com/tx/${encodeURIComponent(req.tx_signature)}${req.payout_network === 'mainnet-beta' ? '' : '?cluster=devnet'}" target="_blank" rel="noopener" class="text-emerald-400 font-mono text-[10px] break-all underline">${escapeHtml(req.tx_signature)}</a>
+          </div>
+        ` : ''}
+        ${req.payout_error ? `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-slate-400">Error:</span>
+            <span class="text-rose-300 text-right break-all">${escapeHtml(req.payout_error)}</span>
+          </div>
+        ` : ''}
         <div class="flex items-center justify-between gap-2">
           <span class="text-slate-400">Payment Method:</span>
           <span class="text-slate-200">${escapeHtml(req.payment_method)}</span>
@@ -897,11 +912,14 @@
     // 6. RENDERING KPI CARDS, NOTIFICATIONS, WITHDRAWALS & USERS
     // =========================================================================
     function getStatusBadge(status) {
-      if (status === 'Success') {
-        return `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">Success</span>`;
+      if (status === 'Success' || status === 'completed') {
+        return `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">${status === 'completed' ? 'Completed' : 'Success'}</span>`;
       }
-      if (status === 'Rejected') {
-        return `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-rose-500/15 text-rose-300 border border-rose-500/30">Rejected</span>`;
+      if (status === 'Rejected' || status === 'failed') {
+        return `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-rose-500/15 text-rose-300 border border-rose-500/30">${status === 'failed' ? 'Failed' : 'Rejected'}</span>`;
+      }
+      if (status === 'processing') {
+        return `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-sky-500/15 text-sky-300 border border-sky-500/30">Processing</span>`;
       }
       return `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30">Pending</span>`;
     }
@@ -997,7 +1015,7 @@
       document.getElementById('statPendingWithdrawals').textContent = String(pendingItems.length);
       document.getElementById('statPendingAmountSub').textContent = `${formatPhp(pendingSum)} awaiting review`;
 
-      const successItems = withdrawalRequests.filter(item => item.status === 'Success');
+      const successItems = withdrawalRequests.filter(item => item.status === 'Success' || item.status === 'completed');
       const successSum = successItems.reduce((acc, item) => acc + (Number(item.amount_php) || 0), 0);
       document.getElementById('statSuccessWithdrawals').textContent = String(successItems.length);
       document.getElementById('statSuccessAmountSub').textContent = `${formatPhp(successSum)} paid out`;

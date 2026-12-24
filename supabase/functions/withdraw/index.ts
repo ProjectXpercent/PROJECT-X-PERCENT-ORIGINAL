@@ -113,7 +113,7 @@ Deno.serve(async (req) => {
   if (body.action === 'mine') {
     const { data, error } = await db
       .from('withdrawals')
-      .select('id, amount_php, amount_sol, asset, payment_method, account_number, status, reference_number, admin_note, created_at, reviewed_at')
+              .select('id, amount_php, amount_sol, asset, payment_method, account_number, status, reference_number, admin_note, tx_signature, payout_network, payout_error, created_at, reviewed_at')
       .eq('firebase_uid', user.localId)
       .order('created_at', { ascending: false })
       .limit(20);

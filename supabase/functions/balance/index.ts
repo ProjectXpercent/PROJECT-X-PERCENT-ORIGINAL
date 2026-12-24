@@ -130,7 +130,7 @@ Deno.serve(async (req) => {
         .limit(20),
       db
         .from('withdrawals')
-        .select('id, amount_php, status, created_at, reviewed_at, admin_note')
+        .select('id, amount_php, status, created_at, reviewed_at, admin_note, tx_signature')
         .eq('firebase_uid', user.localId)
         .order('created_at', { ascending: false })
         .limit(20),
@@ -202,6 +202,44 @@ Deno.serve(async (req) => {
     }
 
     for (const row of withdrawalsRes.data ?? []) {
+      const status = String(row.status || '');
+      if (status === 'processing' || status === 'completed' || status === 'failed') {
+        if (status === 'completed') {
+          items.push({
+            id: `withdrawal-${row.id}`,
+            kind: 'withdrawal',
+            status: 'Success',
+            amountPhp: money(row.amount_php),
+            title: `Withdrawal ₱${money(row.amount_php)} was sent`,
+            body: row.tx_signature
+              ? `SOL sent to your wallet. Tx: ${row.tx_signature}`
+              : 'SOL was sent to your wallet.',
+            time: row.reviewed_at || row.created_at,
+          });
+        } else if (status === 'failed') {
+          items.push({
+            id: `withdrawal-${row.id}`,
+            kind: 'withdrawal',
+            status: 'Rejected',
+            amountPhp: money(row.amount_php),
+            title: `Withdrawal ₱${money(row.amount_php)} failed`,
+            body: 'The SOL payout failed. The amount went back to your balance.',
+            time: row.reviewed_at || row.created_at,
+          });
+        } else {
+          items.push({
+            id: `withdrawal-${row.id}`,
+            kind: 'withdrawal',
+            status: 'Pending',
+            amountPhp: money(row.amount_php),
+            title: `Withdrawal ₱${money(row.amount_php)} is processing`,
+            body: 'Your SOL payout is being sent.',
+            time: row.created_at,
+          });
+        }
+        continue;
+      }
+
       items.push({
         id: `withdrawal-${row.id}`,
         kind: 'withdrawal',

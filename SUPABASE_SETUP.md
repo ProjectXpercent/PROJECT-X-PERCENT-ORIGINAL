@@ -84,6 +84,73 @@ supabase functions deploy admin --no-verify-jwt
 - **Reject** returns the amount to the player's balance.
 - A request can be reviewed only once. This is enforced inside `review_withdrawal`.
 
+### Automatic Solana (SOL) payout (Devnet first)
+SOL withdrawals now pay out automatically through the `auto-payout-solana` Edge Function.
+Devnet is the default network, so you can test without real money. The hot wallet private key
+stays in Supabase Secrets and is never sent to the browser.
+
+1. Run `supabase/schema.sql` again in **SQL Editor**. This adds the columns `user_id`,
+   `wallet_address`, `tx_signature`, `payout_error` and `payout_network`, adds the statuses
+   `processing`, `completed` and `failed`, and creates the functions `lock_solana_payout`,
+   `complete_solana_payout` and `fail_solana_payout`.
+2. Make a hot wallet for the test (do not commit this file):
+
+```bash
+solana-keygen new -o hot-wallet.json --no-bip39-passphrase
+solana-keygen pubkey hot-wallet.json
+```
+
+   Fund the hot wallet on Devnet. Use the faucet at https://faucet.solana.com, or:
+
+```bash
+solana airdrop 2 YOUR_HOT_WALLET_ADDRESS --url devnet
+```
+
+3. Add the secrets. You can use the CLI (linked project):
+
+```bash
+supabase secrets set \
+  SOLANA_PRIVATE_KEY="$(cat hot-wallet.json)" \
+  SOLANA_NETWORK=devnet \
+  SOL_MAX_PER_TX=0.5 \
+  SOL_DAILY_MAX=2 \
+  --project-ref lfvsxfwwhmvqisyrvczw
+```
+
+   Or use **Dashboard → Edge Functions → Secrets** and add the same names.
+   `FIREBASE_WEB_API_KEY` is already set. `SOLANA_PRIVATE_KEY` accepts the JSON array from
+   `solana-keygen` or a base58 secret key. Optional: `SOLANA_RPC_URL` (custom RPC),
+   `SOL_PHP_RATE` (fixed SOL price in PHP if the live rate fails).
+4. Deploy the function, then redeploy the others (they show the new fields and statuses):
+
+```bash
+supabase functions deploy auto-payout-solana --no-verify-jwt --project-ref lfvsxfwwhmvqisyrvczw
+supabase functions deploy withdraw --no-verify-jwt --project-ref lfvsxfwwhmvqisyrvczw
+supabase functions deploy admin --no-verify-jwt --project-ref lfvsxfwwhmvqisyrvczw
+supabase functions deploy balance --no-verify-jwt --project-ref lfvsxfwwhmvqisyrvczw
+```
+
+   `--no-verify-jwt` is needed because the function checks the Firebase token itself.
+5. Test on Devnet: use a player account with at least ₱100 balance. Open **Withdraw**,
+   pick **Solana (SOL)**, enter a Devnet wallet address and an amount, and submit. The SOL
+   is sent at once. The history shows **Success** with the transaction signature. Open the
+   signature on `explorer.solana.com` (it adds `?cluster=devnet`).
+
+How the limits and safety work:
+- Only signed-in players with a verified email can call the function.
+- `SOL_MAX_PER_TX` is the most SOL in one payout (default `0.5`).
+- `SOL_DAILY_MAX` is the most SOL one player can withdraw per day, Manila time (default `2`).
+  Completed and processing rows count. Failed rows do not count.
+- Before sending, `lock_solana_payout` locks the player row, checks the limits and the
+  balance, takes the PHP value off `balances`, and saves a `processing` row. Two requests
+  at the same time cannot both pass.
+- If the send fails, `fail_solana_payout` sets the row to `failed` and returns the amount
+  to the balance once. If the send is confirmed, `complete_solana_payout` sets the row to
+  `completed` and saves `tx_signature`.
+- To move to real SOL later: set `SOLANA_PRIVATE_KEY` to the mainnet wallet, set
+  `SOLANA_NETWORK=mainnet-beta`, and fund the hot wallet with SOL. Keep the limits low.
+  No redeploy is needed after a secret change.
+
 ## How the money is controlled
 - `balances` has Row Level Security on and **no policies**. The browser cannot read or write it.
 - Only the `balance` function uses the service role key inside the server.

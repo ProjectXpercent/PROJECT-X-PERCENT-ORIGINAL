@@ -249,6 +249,16 @@ alter table public.withdrawals drop constraint if exists withdrawals_asset_check
 alter table public.withdrawals add constraint withdrawals_asset_check
   check (asset in ('PHP', 'SOL'));
 
+-- Auto Solana payout columns and statuses, added after the first release.
+alter table public.withdrawals add column if not exists user_id text;
+alter table public.withdrawals add column if not exists wallet_address text;
+alter table public.withdrawals add column if not exists tx_signature text;
+alter table public.withdrawals add column if not exists payout_error text;
+alter table public.withdrawals add column if not exists payout_network text;
+alter table public.withdrawals drop constraint if exists withdrawals_status_check;
+alter table public.withdrawals add constraint withdrawals_status_check
+  check (status in ('Pending', 'Success', 'Rejected', 'processing', 'completed', 'failed'));
+
 create index if not exists withdrawals_status_created_idx
   on public.withdrawals (status, created_at desc);
 create index if not exists withdrawals_uid_created_idx
@@ -310,12 +320,15 @@ begin
   end if;
 
   insert into public.withdrawals
-    (firebase_uid, email, amount_php, payment_method, account_number, asset, amount_sol, sol_php_rate)
+    (firebase_uid, user_id, email, amount_php, payment_method, account_number,
+     wallet_address, asset, amount_sol, sol_php_rate, payout_network)
   values
-    (p_uid, p_email, p_amount, p_method, wallet,
+    (p_uid, p_uid, p_email, p_amount, p_method, wallet,
+     case when p_method = 'Solana (SOL)' then wallet else null end,
      case when p_method = 'Solana (SOL)' then 'SOL' else 'PHP' end,
      case when p_method = 'Solana (SOL)' then p_sol_amount else null end,
-     case when p_method = 'Solana (SOL)' then p_sol_php_rate else null end)
+     case when p_method = 'Solana (SOL)' then p_sol_php_rate else null end,
+     case when p_method = 'Solana (SOL)' then 'devnet' else null end)
   returning id into new_id;
 
   return new_id;
@@ -437,3 +450,186 @@ $$;
 revoke all on function public.record_flappy_best(text, integer) from public;
 revoke all on function public.record_flappy_best(text, integer) from anon, authenticated;
 grant execute on function public.record_flappy_best(text, integer) to service_role;
+
+-- ============================================================================
+-- Automatic Solana (SOL) payouts
+-- The `auto-payout-solana` Edge Function sends SOL from the hot wallet.
+-- The columns user_id (same as firebase_uid), wallet_address (same as
+-- account_number for SOL), tx_signature, payout_error and payout_network, and
+-- the statuses processing, completed, failed, are added next to the table.
+-- ============================================================================
+
+update public.withdrawals set user_id = firebase_uid where user_id is null;
+update public.withdrawals set wallet_address = account_number
+  where wallet_address is null and (asset = 'SOL' or payment_method = 'Solana (SOL)');
+
+create index if not exists withdrawals_user_created_idx
+  on public.withdrawals (user_id, created_at desc);
+
+-- Atomically checks the limits, takes the PHP value off the balance and saves a
+-- `processing` row. The caller sends the SOL after this returns. If the send
+-- fails, fail_solana_payout returns the money. Locks the player row first, so
+-- two requests at the same time cannot both pass the daily limit.
+create or replace function public.lock_solana_payout(
+  p_uid text,
+  p_email text,
+  p_wallet text,
+  p_amount_sol numeric,
+  p_sol_php_rate numeric,
+  p_min_php numeric default 100,
+  p_max_tx_sol numeric default null,
+  p_daily_max_sol numeric default null,
+  p_network text default 'devnet'
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  wallet text := trim(coalesce(p_wallet, ''));
+  php_amount numeric;
+  new_balance numeric;
+  new_id uuid;
+  used_sol numeric;
+  day_start timestamptz;
+begin
+  if wallet !~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$' then
+    raise exception 'invalid_wallet';
+  end if;
+  if p_amount_sol is null or p_amount_sol <= 0 then
+    raise exception 'invalid_amount';
+  end if;
+  if p_sol_php_rate is null or p_sol_php_rate <= 0 then
+    raise exception 'rate_unavailable';
+  end if;
+  if p_max_tx_sol is not null and p_max_tx_sol > 0 and p_amount_sol > p_max_tx_sol then
+    raise exception 'max_tx_exceeded';
+  end if;
+
+  php_amount := round(p_amount_sol * p_sol_php_rate, 2);
+  if php_amount < coalesce(p_min_php, 0) then
+    raise exception 'minimum_withdrawal';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('sol_payout:' || p_uid));
+
+  if p_daily_max_sol is not null and p_daily_max_sol > 0 then
+    day_start := date_trunc('day', now() at time zone 'Asia/Manila') at time zone 'Asia/Manila';
+    select coalesce(sum(amount_sol), 0) into used_sol
+      from public.withdrawals
+     where asset = 'SOL'
+       and firebase_uid = p_uid
+       and status in ('processing', 'completed', 'pending', 'Pending', 'Success')
+       and created_at >= day_start;
+    if used_sol + p_amount_sol > p_daily_max_sol then
+      raise exception 'daily_limit_exceeded';
+    end if;
+  end if;
+
+  update public.balances
+     set balance_php = balance_php - php_amount,
+         updated_at = now()
+   where firebase_uid = p_uid
+     and balance_php >= php_amount
+  returning balance_php into new_balance;
+
+  if new_balance is null then
+    raise exception 'insufficient_balance';
+  end if;
+
+  insert into public.withdrawals
+    (firebase_uid, user_id, email, amount_php, payment_method, account_number,
+     wallet_address, asset, amount_sol, sol_php_rate, status, payout_network)
+  values
+    (p_uid, p_uid, p_email, php_amount, 'Solana (SOL)', wallet,
+     wallet, 'SOL', p_amount_sol, p_sol_php_rate, 'processing', coalesce(p_network, 'devnet'))
+  returning id into new_id;
+
+  return jsonb_build_object(
+    'id', new_id,
+    'amountPhp', php_amount,
+    'amountSol', p_amount_sol,
+    'solPhpRate', p_sol_php_rate,
+    'balancePhp', new_balance
+  );
+end;
+$$;
+
+revoke all on function public.lock_solana_payout(text, text, text, numeric, numeric, numeric, numeric, numeric, text) from public;
+revoke all on function public.lock_solana_payout(text, text, text, numeric, numeric, numeric, numeric, numeric, text) from anon, authenticated;
+grant execute on function public.lock_solana_payout(text, text, text, numeric, numeric, numeric, numeric, numeric, text) to service_role;
+
+-- Marks a `processing` row as paid and saves the transaction signature.
+create or replace function public.complete_solana_payout(
+  p_id uuid,
+  p_tx_signature text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if p_tx_signature is null or length(trim(p_tx_signature)) < 32 then
+    raise exception 'invalid_signature';
+  end if;
+
+  update public.withdrawals
+     set status = 'completed',
+         tx_signature = trim(p_tx_signature),
+         reference_number = trim(p_tx_signature),
+         reviewed_at = now()
+   where id = p_id
+     and status = 'processing';
+
+  if not found then
+    raise exception 'not_processing';
+  end if;
+end;
+$$;
+
+revoke all on function public.complete_solana_payout(uuid, text) from public;
+revoke all on function public.complete_solana_payout(uuid, text) from anon, authenticated;
+grant execute on function public.complete_solana_payout(uuid, text) to service_role;
+
+-- Marks a `processing` row as failed and returns the PHP amount to the balance.
+-- Runs once per row: the row is locked and the status must be `processing`.
+create or replace function public.fail_solana_payout(
+  p_id uuid,
+  p_error text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  req public.withdrawals%rowtype;
+  clean_error text := left(coalesce(nullif(trim(p_error), ''), 'payout failed'), 500);
+begin
+  select * into req from public.withdrawals where id = p_id for update;
+  if not found then
+    raise exception 'not_found';
+  end if;
+  if req.status <> 'processing' then
+    raise exception 'not_processing';
+  end if;
+
+  update public.balances
+     set balance_php = balance_php + req.amount_php,
+         updated_at = now()
+   where firebase_uid = req.firebase_uid;
+
+  update public.withdrawals
+     set status = 'failed',
+         payout_error = clean_error,
+         admin_note = clean_error,
+         reviewed_at = now()
+   where id = p_id;
+end;
+$$;
+
+revoke all on function public.fail_solana_payout(uuid, text) from public;
+revoke all on function public.fail_solana_payout(uuid, text) from anon, authenticated;
+grant execute on function public.fail_solana_payout(uuid, text) to service_role;

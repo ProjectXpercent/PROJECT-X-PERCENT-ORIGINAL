@@ -1439,6 +1439,7 @@
     const SUPABASE_ANON_KEY = 'sb_publishable_B54CtV5uEU92bET9iT7SMA_oFITEVys';
     const SUPABASE_BALANCE_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/balance` : '';
     const SUPABASE_WITHDRAW_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/withdraw` : '';
+    const SUPABASE_AUTOPAY_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/auto-payout-solana` : '';
     // Keep this in sync with REWARD_PHP_PER_POINT in supabase/functions/balance/index.ts.
     const REWARD_PHP_PER_POINT = 0.001;
     const MAX_REWARD_SCORE = 5000;
@@ -2755,12 +2756,38 @@
       return data;
     }
 
+    // Sends SOL automatically through the auto-payout-solana function.
+    async function autoPayoutSolana(amountSol, walletAddress) {
+      if (!SUPABASE_AUTOPAY_URL || !activeFirebaseUser) throw new Error('not_ready');
+      const token = await activeFirebaseUser.getIdToken();
+      const response = await fetch(SUPABASE_AUTOPAY_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+          'apikey': SUPABASE_ANON_KEY
+        },
+        body: JSON.stringify({ amountSol, walletAddress })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const error = new Error(data.detail || data.error || `Auto payout returned ${response.status}`);
+        error.code = data.error;
+        error.txSignature = data.txSignature;
+        throw error;
+      }
+      return data;
+    }
+
     function withdrawalStatusBadge(status) {
-      if (status === 'Success') {
+      if (status === 'Success' || status === 'completed') {
         return '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold">Success</span>';
       }
-      if (status === 'Rejected') {
-        return '<span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 font-bold">Rejected</span>';
+      if (status === 'Rejected' || status === 'failed') {
+        return '<span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 font-bold">Failed</span>';
+      }
+      if (status === 'processing') {
+        return '<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 font-bold">Processing</span>';
       }
       return '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">Pending</span>';
     }
@@ -2845,8 +2872,11 @@
         if (row.status === 'Success' && row.reference_number) {
           notes.push(`Ref: ${escapeHtml(row.reference_number)}`);
         }
-        if (row.status === 'Rejected' && row.admin_note) {
+        if ((row.status === 'Rejected' || row.status === 'failed') && row.admin_note) {
           notes.push(`Reason: ${escapeHtml(row.admin_note)}`);
+        }
+        if (row.tx_signature) {
+          notes.push(`Tx: ${escapeHtml(row.tx_signature)}`);
         }
         const when = formatWithdrawalDate(row.created_at);
         return `
@@ -3070,11 +3100,19 @@
       btn.textContent = 'Sending...';
 
       try {
-        const data = await withdrawRequest('request', {
-          amount: isSol ? Math.round(amount * 1e8) / 1e8 : Math.round(amount * 100) / 100,
-          paymentMethod,
-          accountNumber
-        });
+        let data;
+        if (isSol) {
+          // SOL is sent automatically. The server deducts the balance first,
+          // sends the SOL, and saves the transaction signature.
+          btn.textContent = 'Sending SOL...';
+          data = await autoPayoutSolana(Math.round(amount * 1e8) / 1e8, accountNumber);
+        } else {
+          data = await withdrawRequest('request', {
+            amount: Math.round(amount * 100) / 100,
+            paymentMethod,
+            accountNumber
+          });
+        }
         if (data && Number.isFinite(Number(data.balancePhp))) {
           appState.balancePhp = Number(data.balancePhp);
           if (activeFirebaseUser) writeCachedBalance(activeFirebaseUser.uid, appState.balancePhp);
@@ -3083,7 +3121,14 @@
           refreshCloudBalance();
         }
         document.getElementById('withdrawAmount').value = '';
-        showToast('Withdrawal request sent. The admin will review it.');
+        if (isSol) {
+          const sig = String(data && data.txSignature ? data.txSignature : '');
+          showToast(sig
+            ? `SOL sent. Tx: ${sig.slice(0, 12)}...${sig.slice(-6)}`
+            : 'SOL sent to your wallet.');
+        } else {
+          showToast('Withdrawal request sent. The admin will review it.');
+        }
         loadMyWithdrawals();
       } catch (error) {
         if (error.code === 'insufficient_balance') {
@@ -3093,9 +3138,21 @@
           showToast('SOL rate is not available. Try again later.');
         } else if (error.code === 'invalid_wallet') {
           showToast('Enter a valid Solana wallet address.');
+        } else if (error.code === 'max_tx_exceeded') {
+          showToast('Amount is over the per-transaction SOL limit.');
+        } else if (error.code === 'daily_limit_exceeded') {
+          showToast('Daily SOL withdrawal limit reached. Try again tomorrow.');
+        } else if (error.code === 'minimum_withdrawal') {
+          showToast(`Minimum withdrawal is ₱100 (${(100 / solPhpRate).toFixed(4)} SOL).`);
+        } else if (error.code === 'payout_failed') {
+          showToast('SOL payout failed. The amount went back to your balance.');
+          refreshCloudBalance();
+        } else if (error.code === 'solana_not_configured' || error.code === 'hot_wallet_insufficient') {
+          showToast('SOL payout is not ready right now. Try again later.');
         } else {
           showToast('Could not send the request. Try again.');
         }
+        loadMyWithdrawals();
       } finally {
         btn.disabled = false;
         btn.textContent = label;

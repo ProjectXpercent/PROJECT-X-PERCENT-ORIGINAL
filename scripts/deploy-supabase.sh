@@ -26,9 +26,10 @@ echo "== 3. Deploy functions"
 npx -y supabase@latest functions deploy balance --no-verify-jwt --project-ref "$REF" --yes
 npx -y supabase@latest functions deploy withdraw --no-verify-jwt --project-ref "$REF" --yes
 npx -y supabase@latest functions deploy admin --no-verify-jwt --project-ref "$REF" --yes
+npx -y supabase@latest functions deploy auto-payout-solana --no-verify-jwt --project-ref "$REF" --yes
 
 echo "== 4. Smoke test (expect 401 missing_token)"
-for f in admin withdraw; do
+for f in admin withdraw auto-payout-solana; do
   code=$(curl -sS -m 30 -o "/tmp/$f.out" -w '%{http_code}' \
     -X POST "https://$REF.supabase.co/functions/v1/$f" \
     -H 'Content-Type: application/json' \

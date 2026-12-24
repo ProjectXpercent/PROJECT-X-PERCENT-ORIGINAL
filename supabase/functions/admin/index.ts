@@ -90,7 +90,7 @@ Deno.serve(async (req) => {
         .limit(1000),
       db
         .from('withdrawals')
-        .select('id, firebase_uid, email, amount_php, amount_sol, sol_php_rate, asset, payment_method, account_number, status, reference_number, admin_note, created_at, reviewed_at')
+        .select('id, firebase_uid, user_id, email, amount_php, amount_sol, sol_php_rate, asset, payment_method, account_number, wallet_address, status, reference_number, admin_note, tx_signature, payout_network, payout_error, created_at, reviewed_at')
         .order('created_at', { ascending: false })
         .limit(500),
       db
