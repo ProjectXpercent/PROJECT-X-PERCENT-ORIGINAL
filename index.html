@@ -1169,24 +1169,27 @@
     </div>
   </div>
 
-  <!-- Flappy Bird game-over screen with Google AdSense (shown when the bird dies) -->
-  <div id="flappyAdOverlay" class="fixed inset-0 z-[95] hidden bg-black/80 flex items-center justify-center p-4">
+  <!-- Game-over screen with Google AdSense (Flappy Bird and Piano Tiles) -->
+  <div id="gameAdOverlay" class="fixed inset-0 z-[95] hidden bg-black/80 flex items-center justify-center p-4">
     <div class="lux-card w-full max-w-[360px] p-4 space-y-3 text-center">
       <div>
-        <p class="text-[10px] font-semibold uppercase tracking-[0.2em] text-champagne-300">Flappy Bird</p>
-        <h3 class="font-editorial text-2xl font-bold text-white leading-tight">Game Over</h3>
-        <p class="text-xs text-slate-300 pt-0.5">Score: <strong id="flappyAdScore" class="text-champagne-300 tabular-nums-strict">0</strong> • Best: <strong id="flappyAdBest" class="text-champagne-300 tabular-nums-strict">0</strong></p>
+        <p id="gameAdGameName" class="text-[10px] font-semibold uppercase tracking-[0.2em] text-champagne-300">Flappy Bird</p>
+        <h3 id="gameAdTitle" class="font-editorial text-2xl font-bold text-white leading-tight">Game Over</h3>
+        <p class="text-xs text-slate-300 pt-0.5">Score: <strong id="gameAdScore" class="text-champagne-300 tabular-nums-strict">0</strong> • Best: <strong id="gameAdBest" class="text-champagne-300 tabular-nums-strict">0</strong></p>
       </div>
-      <div id="flappyAdSlot" class="w-full min-h-[50px] overflow-hidden rounded-lg bg-obsidian-950/75 border border-champagne-300/15 flex items-center justify-center">
+      <div id="gameAdSlot" class="w-full min-h-[50px] overflow-hidden rounded-lg bg-obsidian-950/75 border border-champagne-300/15 flex items-center justify-center">
         <ins class="adsbygoogle"
              style="display:block;width:100%;min-height:50px"
              data-ad-client="ca-pub-3699150158134960"
              data-ad-format="auto"
              data-full-width-responsive="true"></ins>
       </div>
+      <button id="gameAdRewardBtn" type="button" onclick="watchGameAdToContinue()" class="btn-champagne w-full py-2.5 px-3 text-xs uppercase tracking-wider">
+        ▶ Watch Video to Continue
+      </button>
       <div class="grid grid-cols-2 gap-2">
-        <button type="button" onclick="retryFlappyFromAd()" class="btn-champagne py-2 px-3 text-xs">Play Again</button>
-        <button type="button" onclick="closeFlappyAd()" class="btn-obsidian py-2 px-3 text-xs">Close</button>
+        <button type="button" onclick="retryGameFromAd()" class="btn-obsidian py-2 px-3 text-xs">Play Again</button>
+        <button type="button" onclick="closeGameAd()" class="btn-obsidian py-2 px-3 text-xs">Close</button>
       </div>
     </div>
   </div>
@@ -2477,7 +2480,7 @@
 
     function showGameMenu() {
       leaveGameFullscreen();
-      hideFlappyAdOverlay();
+      hideGameAdOverlay();
       flappyRunning = false;
       pianoRunning = false;
       stopBackingMelodyLoop();
@@ -2492,7 +2495,7 @@
     function selectView(tabName) {
       if (tabName !== 'game') {
         leaveGameFullscreen();
-        hideFlappyAdOverlay();
+        hideGameAdOverlay();
         flappyRunning = false;
         pianoRunning = false;
         stopBackingMelodyLoop();
@@ -2513,7 +2516,7 @@
     }
 
     function selectMiniGame(gameKey) {
-      hideFlappyAdOverlay();
+      hideGameAdOverlay();
       appState.activeGame = gameKey === 'piano' ? 'piano' : 'flappy';
       if (appState.activeGame === 'flappy') {
         pianoRunning = false;
@@ -3678,8 +3681,11 @@
     }
 
     const ADSENSE_AD_SLOT = ''; // Optional: paste an AdSense display ad unit slot ID here.
-    let flappyInlineAdRequested = false;
+    let gameOverInlineAdRequested = false;
     let bannerAdRequested = false;
+    let gameOverAdContext = '';
+    let gameAdApiReady = false;
+    let rewardAdBreakStarted = false;
 
     // Requests the in-page AdSense banner below the dashboard nav once.
     function requestBannerAd() {
@@ -3694,19 +3700,19 @@
     }
 
     // Requests the in-page AdSense display ad inside the game-over card once.
-    function requestFlappyInlineAd() {
-      if (flappyInlineAdRequested) return;
-      const ins = document.querySelector('#flappyAdSlot .adsbygoogle');
+    function requestGameOverInlineAd() {
+      if (gameOverInlineAdRequested) return;
+      const ins = document.querySelector('#gameAdSlot .adsbygoogle');
       if (!ins) return;
-      flappyInlineAdRequested = true;
+      gameOverInlineAdRequested = true;
       try {
         if (ADSENSE_AD_SLOT) ins.setAttribute('data-ad-slot', ADSENSE_AD_SLOT);
         (window.adsbygoogle = window.adsbygoogle || []).push({});
       } catch (e) {}
     }
 
-    // Requests an AdSense H5 full screen ad at the game-over transition.
-    function requestFlappyGameOverAd() {
+    // Requests a full screen AdSense H5 video ad at the game-over transition.
+    function requestGameOverAdBreak(gameKey) {
       try {
         if (typeof window.adConfig === 'function') {
           window.adConfig({ sound: appState.muted ? 'off' : 'on' });
@@ -3714,7 +3720,7 @@
         if (typeof window.adBreak === 'function') {
           window.adBreak({
             type: 'next',
-            name: 'flappy-game-over',
+            name: gameKey + '-game-over',
             beforeAd: () => {},
             afterAd: () => {},
             adViewed: () => {},
@@ -3725,30 +3731,131 @@
       } catch (e) {}
     }
 
-    function showFlappyGameOverAd() {
-      const overlay = document.getElementById('flappyAdOverlay');
-      if (!overlay) return;
-      const scoreEl = document.getElementById('flappyAdScore');
-      const bestEl = document.getElementById('flappyAdBest');
-      if (scoreEl) scoreEl.textContent = String(flappyScore);
-      if (bestEl) bestEl.textContent = String(appState.flappyBest || flappyScore || 0);
-      overlay.classList.remove('hidden');
-      requestFlappyInlineAd();
-      requestFlappyGameOverAd();
+    // Requests a rewarded video ad with timer. The player continues after watching.
+    function requestRewardedContinueAd() {
+      if (typeof window.adBreak !== 'function' || !gameAdApiReady) {
+        showToast('Video ad is not ready yet. Try again in a moment.');
+        return;
+      }
+      rewardAdBreakStarted = false;
+      try {
+        if (typeof window.adConfig === 'function') {
+          window.adConfig({ sound: appState.muted ? 'off' : 'on' });
+        }
+        window.adBreak({
+          type: 'reward',
+          name: gameOverAdContext + '-game-over-continue',
+          beforeReward: (showAdFn) => {
+            rewardAdBreakStarted = true;
+            showAdFn();
+          },
+          beforeAd: () => {},
+          afterAd: () => {},
+          adViewed: () => {
+            grantGameContinue();
+          },
+          adDismissed: () => {
+            showToast('Watch the whole video to continue.');
+          },
+          adBreakDone: (info) => {
+            if (rewardAdBreakStarted) return;
+            const status = info && info.breakStatus ? info.breakStatus : '';
+            if (status === 'frequencyCapped') {
+              showToast('Video ad limit reached. Try again later.');
+            } else if (status === 'notReady' || status === 'noAdPreloaded' || status === 'timeout') {
+              showToast('No video ad available right now. Try again in a moment.');
+            }
+          }
+        });
+      } catch (e) {
+        showToast('Video ad is not available right now.');
+      }
     }
 
-    function hideFlappyAdOverlay() {
-      const overlay = document.getElementById('flappyAdOverlay');
+    function showGameOverAd(gameKey, score, best, completed) {
+      const overlay = document.getElementById('gameAdOverlay');
+      if (!overlay) return;
+      gameOverAdContext = gameKey;
+      const nameEl = document.getElementById('gameAdGameName');
+      const titleEl = document.getElementById('gameAdTitle');
+      const scoreEl = document.getElementById('gameAdScore');
+      const bestEl = document.getElementById('gameAdBest');
+      if (nameEl) nameEl.textContent = gameKey === 'piano' ? 'Piano Tiles' : 'Flappy Bird';
+      if (titleEl) titleEl.textContent = completed ? 'Song Completed' : 'Game Over';
+      if (scoreEl) scoreEl.textContent = String(score || 0);
+      if (bestEl) bestEl.textContent = String(best || score || 0);
+      overlay.classList.remove('hidden');
+      requestGameOverInlineAd();
+      requestGameOverAdBreak(gameKey);
+    }
+
+    function hideGameAdOverlay() {
+      const overlay = document.getElementById('gameAdOverlay');
       if (overlay) overlay.classList.add('hidden');
     }
 
-    function retryFlappyFromAd() {
-      hideFlappyAdOverlay();
-      handleFlappyTap();
+    function retryGameFromAd() {
+      const gameKey = gameOverAdContext;
+      hideGameAdOverlay();
+      if (gameKey === 'piano') {
+        if (appState.activeGame === 'piano') startPianoRound();
+      } else {
+        handleFlappyTap();
+      }
     }
 
-    function closeFlappyAd() {
-      hideFlappyAdOverlay();
+    function closeGameAd() {
+      hideGameAdOverlay();
+    }
+
+    function watchGameAdToContinue() {
+      const overlay = document.getElementById('gameAdOverlay');
+      if (!overlay || overlay.classList.contains('hidden')) return;
+      requestRewardedContinueAd();
+    }
+
+    // Rewarded ad was fully watched: continue the current round with the same score.
+    function grantGameContinue() {
+      const gameKey = gameOverAdContext;
+      hideGameAdOverlay();
+      if (gameKey === 'piano') {
+        if (appState.activeGame === 'piano') revivePianoRound();
+      } else {
+        reviveFlappyRound();
+      }
+    }
+
+    function reviveFlappyRound() {
+      if (appState.activeGame !== 'flappy') return;
+      syncFlappyCanvasSize();
+      const skyBottom = flappyCanvas.height - F_GROUND_H;
+      pipes = [];
+      bird.x = Math.min(78, Math.max(44, Math.round(flappyCanvas.width * 0.2)));
+      bird.y = Math.max(36, Math.round(skyBottom * 0.44));
+      bird.vy = 0;
+      flappyRunning = true;
+      flappyOver = false;
+      flappyPrevTime = performance.now();
+      flappySpawnTick = F_SPAWN_INTERVAL - 40;
+      document.getElementById('flappyStatusLabel').textContent = 'Playing';
+    }
+
+    function revivePianoRound() {
+      if (appState.activeGame !== 'piano') return;
+      syncPianoCanvasSize();
+      // Remove tiles that are already at the bottom so the player gets a fair restart.
+      pianoTiles = pianoTiles.filter((t) => t.y + t.h < pianoCanvas.height - 24);
+      pianoRunning = true;
+      pianoOver = false;
+      pianoCompleted = false;
+      pianoCombo = 0;
+      pianoPrevTime = performance.now();
+      const completionPanel = document.getElementById('pianoCompletionPanel');
+      if (completionPanel) completionPanel.classList.add('hidden');
+      try { restartBackingTrack(); } catch (e) {}
+      try { syncPianoAudioScheduler(); } catch (e) {}
+      try { updatePianoEscalationHUD(); } catch (e) {}
+      markGameCanvasNeedsSync();
     }
 
     // Shows the AdSense game-over ad when the bird crashes
@@ -3766,7 +3873,7 @@
       }
       creditGameReward('flappy', flappyScore);
       document.getElementById('flappyStatusLabel').textContent = 'Game Over';
-      showFlappyGameOverAd();
+      showGameOverAd('flappy', flappyScore, appState.flappyBest || flappyScore, false);
     }
 
     function stepFlappy(stepScale) {
@@ -4228,6 +4335,7 @@
       creditGameReward('piano', pianoScore);
       renderAll();
       markGameCanvasNeedsSync();
+      showGameOverAd('piano', pianoScore, appState.pianoBest || pianoScore, pianoCompleted);
     }
 
     function tapPianoLane(laneIndex, tapY) {
@@ -4882,7 +4990,13 @@
     firebaseAuth.getRedirectResult().catch(showGoogleSignInError);
     // Preload AdSense H5 game ads so the game-over ad can show at once.
     try {
-      if (typeof window.adConfig === 'function') window.adConfig({ preloadAdBreaks: 'on', sound: 'on' });
+      if (typeof window.adConfig === 'function') {
+        window.adConfig({
+          preloadAdBreaks: 'on',
+          sound: 'on',
+          onReady: () => { gameAdApiReady = true; }
+        });
+      }
     } catch (e) {}
     requestBannerAd();
     syncFlappyCanvasSize();
