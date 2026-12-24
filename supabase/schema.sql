@@ -288,7 +288,7 @@ declare
   new_balance numeric;
   wallet text := trim(coalesce(p_account, ''));
 begin
-  if p_amount is null or p_amount < 100 then
+  if p_amount is null or p_amount < 5 then
     raise exception 'minimum_withdrawal';
   end if;
   if p_method not in ('GCash', 'Maya', 'Bank Transfer', 'Solana (SOL)') then
@@ -475,7 +475,7 @@ create or replace function public.lock_solana_payout(
   p_wallet text,
   p_amount_sol numeric,
   p_sol_php_rate numeric,
-  p_min_php numeric default 100,
+  p_min_php numeric default 5,
   p_max_tx_sol numeric default null,
   p_daily_max_sol numeric default null,
   p_network text default 'devnet'

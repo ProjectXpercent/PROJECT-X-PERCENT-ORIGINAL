@@ -21,7 +21,7 @@ const CORS_HEADERS = {
 
 const SOL_METHOD = 'Solana (SOL)';
 const ALLOWED_METHODS = new Set(['GCash', 'Maya', 'Bank Transfer', SOL_METHOD]);
-const MIN_WITHDRAWAL_PHP = 100;
+const MIN_WITHDRAWAL_PHP = 5;
 // A Solana wallet address is 32 to 44 base58 characters.
 const SOL_ADDRESS_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 

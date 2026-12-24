@@ -75,7 +75,7 @@ supabase functions deploy admin --no-verify-jwt
 ### How a withdrawal works
 - Every new account starts with a **₱1,000.00** free balance.
 - The player opens **Withdraw** in `index.html`, picks a channel (GCash, Maya, Bank Transfer or **Solana (SOL)**), enters an amount and an account number or wallet address.
-- For **Solana (SOL)** the player enters the amount in SOL and gives a SOL wallet address. The `withdraw` function converts it to PHP with the live SOL/PHP rate (CoinGecko), takes the PHP value off the balance, and saves the SOL amount and the rate used. Minimum is ₱100 worth of SOL.
+- For **Solana (SOL)** the player enters the amount in pesos and gives a SOL wallet address. The `auto-payout-solana` function converts it to SOL with the live SOL/PHP rate (CoinGecko), takes the PHP value off the balance, and sends the SOL. Minimum is ₱5.
 - Optional: add `SOL_PHP_RATE` in **Edge Functions → Secrets** as a fixed SOL price in PHP. It is used only when the live rate cannot be read.
 - The `withdraw` function checks the Firebase token, then takes the amount off the balance at once and saves a **Pending** request.
 - Run `supabase/schema.sql` again after this update, then redeploy `withdraw` and `admin` (the same commands below).
@@ -131,7 +131,7 @@ supabase functions deploy balance --no-verify-jwt --project-ref lfvsxfwwhmvqisyr
 ```
 
    `--no-verify-jwt` is needed because the function checks the Firebase token itself.
-5. Test on Devnet: use a player account with at least ₱100 balance. Open **Withdraw**,
+5. Test on Devnet: use a player account with at least ₱5 balance. Open **Withdraw**,
    pick **Solana (SOL)**, enter a Devnet wallet address and an amount, and submit. The SOL
    is sent at once. The history shows **Success** with the transaction signature. Open the
    signature on `explorer.solana.com` (it adds `?cluster=devnet`).
