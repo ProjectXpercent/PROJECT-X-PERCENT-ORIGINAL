@@ -70,7 +70,7 @@ drop function if exists public.register_platform_user(text, text, boolean);
 
 -- Puts an account on the admin list as soon as it signs in, verified or not.
 -- A new account can carry the referral code from the link it signed up with.
--- New accounts start with ₱0.00, and no welcome bonus is given.
+-- New accounts start with a free ₱1,000.00 balance.
 create or replace function public.register_platform_user(
   p_uid text,
   p_email text,
@@ -100,7 +100,7 @@ begin
   end if;
 
   insert into public.balances (firebase_uid, email, balance_php, total_points, email_verified, welcome_bonus_paid, referral_code, referred_by, last_seen_at, updated_at)
-  values (p_uid, p_email, 0, 0, coalesce(p_verified, false), true, my_code, referrer_uid, now(), now())
+  values (p_uid, p_email, 1000, 0, coalesce(p_verified, false), true, my_code, referrer_uid, now(), now())
   on conflict (firebase_uid) do update
     set email = coalesce(excluded.email, public.balances.email),
         email_verified = public.balances.email_verified or excluded.email_verified,
@@ -128,8 +128,7 @@ grant execute on function public.register_platform_user(text, text, boolean, tex
 
 drop function if exists public.grant_welcome_bonus(text, text);
 
--- Creates the row on the first verified visit with a ₱0.00 balance.
--- There is no welcome bonus. No free balance is added.
+-- Creates the row on the first verified visit with a free ₱1,000.00 balance.
 create or replace function public.grant_welcome_bonus(
   p_uid text,
   p_email text,
@@ -146,7 +145,7 @@ declare
   referrer_uid text;
 begin
   insert into public.balances (firebase_uid, email, balance_php, total_points, email_verified, welcome_bonus_paid, referral_code, last_seen_at, updated_at)
-  values (p_uid, p_email, 0, 0, coalesce(p_verified, true), true,
+  values (p_uid, p_email, 1000, 0, coalesce(p_verified, true), true,
           'PX' || upper(substr(md5(p_uid), 1, 8)), now(), now())
   on conflict (firebase_uid) do update
     set email = coalesce(excluded.email, public.balances.email),

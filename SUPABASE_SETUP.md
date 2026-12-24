@@ -73,7 +73,7 @@ supabase functions deploy admin --no-verify-jwt
    Other accounts stay on the player dashboard and cannot open the admin panel.
 
 ### How a withdrawal works
-- Every new account starts with a **₱0.00** balance. There is no welcome bonus.
+- Every new account starts with a **₱1,000.00** free balance.
 - The player opens **Withdraw** in `index.html`, picks a channel (GCash, Maya, Bank Transfer or **Solana (SOL)**), enters an amount and an account number or wallet address.
 - For **Solana (SOL)** the player enters the amount in SOL and gives a SOL wallet address. The `withdraw` function converts it to PHP with the live SOL/PHP rate (CoinGecko), takes the PHP value off the balance, and saves the SOL amount and the rate used. Minimum is ₱100 worth of SOL.
 - Optional: add `SOL_PHP_RATE` in **Edge Functions → Secrets** as a fixed SOL price in PHP. It is used only when the live rate cannot be read.
