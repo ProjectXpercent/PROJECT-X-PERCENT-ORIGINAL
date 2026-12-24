@@ -140,7 +140,8 @@
 
     .game-mode #dashboardPage > header,
     .game-mode #balanceBar,
-    .game-mode #primaryNav {
+    .game-mode #primaryNav,
+    .game-mode #adBannerCard {
       display: none;
     }
 
@@ -349,6 +350,18 @@
     .swatch-box.selected {
       border-color: var(--border-gold-bright);
       background: rgba(212, 175, 55, 0.14);
+    }
+
+    /* Responsive 320x50 mobile banner slot container preventing horizontal overflow */
+    #adsenseBannerSlot {
+      width: 100%;
+      max-width: 320px;
+      height: 50px;
+      margin: 0 auto;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
 
     #flappyCanvas {
@@ -682,6 +695,17 @@
           <span class="font-editorial text-lg font-bold text-white leading-tight">Referrals</span>
         </button>
       </nav>
+
+      <!-- Mobile Banner Slot (320x50 responsive container directly below 2x2 grid) -->
+      <div id="adBannerCard" class="lux-card px-2 py-1.5 w-full max-w-full overflow-hidden">
+        <div id="adsenseBannerSlot" class="w-full max-w-[320px] h-[50px] mx-auto overflow-hidden rounded-lg bg-obsidian-950/75 border border-champagne-300/15 flex items-center justify-center">
+          <ins class="adsbygoogle"
+               style="display:block;width:100%;height:50px"
+               data-ad-client="ca-pub-3699150158134960"
+               data-ad-format="horizontal"
+               data-full-width-responsive="false"></ins>
+        </div>
+      </div>
 
       <!-- ==================== VIEW 1: SHOP ("No Products Yet" Concept Showcase) ==================== -->
       <section id="view-shop" class="space-y-3">
@@ -3655,6 +3679,19 @@
 
     const ADSENSE_AD_SLOT = ''; // Optional: paste an AdSense display ad unit slot ID here.
     let flappyInlineAdRequested = false;
+    let bannerAdRequested = false;
+
+    // Requests the in-page AdSense banner below the dashboard nav once.
+    function requestBannerAd() {
+      if (bannerAdRequested) return;
+      const ins = document.querySelector('#adsenseBannerSlot .adsbygoogle');
+      if (!ins) return;
+      bannerAdRequested = true;
+      try {
+        if (ADSENSE_AD_SLOT) ins.setAttribute('data-ad-slot', ADSENSE_AD_SLOT);
+        (window.adsbygoogle = window.adsbygoogle || []).push({});
+      } catch (e) {}
+    }
 
     // Requests the in-page AdSense display ad inside the game-over card once.
     function requestFlappyInlineAd() {
@@ -4847,6 +4884,7 @@
     try {
       if (typeof window.adConfig === 'function') window.adConfig({ preloadAdBreaks: 'on', sound: 'on' });
     } catch (e) {}
+    requestBannerAd();
     syncFlappyCanvasSize();
     syncPianoCanvasSize();
     requestAnimationFrame(mainLoop);
