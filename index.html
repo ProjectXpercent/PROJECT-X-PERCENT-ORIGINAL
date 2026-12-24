@@ -2757,7 +2757,8 @@
     }
 
     // Sends SOL automatically through the auto-payout-solana function.
-    async function autoPayoutSolana(amountSol, walletAddress) {
+    // The player enters pesos; the server converts to SOL and sends it.
+    async function autoPayoutSolana(amountPhp, walletAddress) {
       if (!SUPABASE_AUTOPAY_URL || !activeFirebaseUser) throw new Error('not_ready');
       const token = await activeFirebaseUser.getIdToken();
       const response = await fetch(SUPABASE_AUTOPAY_URL, {
@@ -2767,7 +2768,7 @@
           'Authorization': `Bearer ${token}`,
           'apikey': SUPABASE_ANON_KEY
         },
-        body: JSON.stringify({ amountSol, walletAddress })
+        body: JSON.stringify({ amountPhp, walletAddress })
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -2809,37 +2810,16 @@
     // ---- Solana payout option ----
     const SOL_METHOD = 'Solana (SOL)';
     const SOL_ADDRESS_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-    let solPhpRate = 0;
-
-    async function loadSolRate() {
-      if (solPhpRate > 0) return solPhpRate;
-      try {
-        const data = await withdrawRequest('sol_rate');
-        const rate = Number(data && data.solPhpRate);
-        if (Number.isFinite(rate) && rate > 0) solPhpRate = rate;
-      } catch (error) {}
-      return solPhpRate;
-    }
 
     function updateWithdrawSolHint() {
       const hint = document.getElementById('withdrawSolHint');
-      const input = document.getElementById('withdrawAmount');
-      if (!hint || !input) return;
+      if (!hint) return;
       if (document.getElementById('withdrawMethod').value !== SOL_METHOD) {
         hint.classList.add('hidden');
         return;
       }
       hint.classList.remove('hidden');
-      if (solPhpRate <= 0) {
-        hint.textContent = 'Loading SOL rate...';
-        return;
-      }
-      const minSol = 100 / solPhpRate;
-      input.min = String(Math.round(minSol * 1e8) / 1e8);
-      const sol = Number(input.value) || 0;
-      const lines = [`1 SOL ≈ ₱${solPhpRate.toFixed(2)}. Minimum ${minSol.toFixed(4)} SOL (₱100).`];
-      if (sol > 0) lines.push(`You get ≈ ₱${(sol * solPhpRate).toFixed(2)} from your balance.`);
-      hint.textContent = lines.join(' ');
+      hint.textContent = 'Enter the amount in pesos. It is converted to SOL automatically when you cash out, and the SOL amount is shown after the payout.';
     }
 
     function handleWithdrawMethodChange() {
@@ -2850,19 +2830,13 @@
       const accountInput = document.getElementById('withdrawAccount');
       if (!methodEl || !input) return;
       const isSol = methodEl.value === SOL_METHOD;
-      if (unit) unit.textContent = isSol ? 'SOL' : 'PHP';
+      if (unit) unit.textContent = 'PHP';
       if (accountLabel) accountLabel.textContent = isSol ? 'SOL Wallet Address' : 'Account Number';
       if (accountInput) accountInput.placeholder = isSol ? 'e.g. 7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU' : 'e.g. 0917 555 0192';
       accountInput && accountInput.setAttribute('maxlength', isSol ? '44' : '40');
-      if (isSol) {
-        input.step = '0.00000001';
-        input.placeholder = 'Minimum ₱100 in SOL';
-        loadSolRate().then(updateWithdrawSolHint);
-      } else {
-        input.step = '0.01';
-        input.min = '100';
-        input.placeholder = 'Minimum ₱100.00';
-      }
+      input.step = '0.01';
+      input.min = '100';
+      input.placeholder = 'Minimum ₱100.00';
       updateWithdrawSolHint();
     }
 
@@ -3060,18 +3034,13 @@
       const paymentMethod = document.getElementById('withdrawMethod').value;
       const accountNumber = document.getElementById('withdrawAccount').value.trim();
       const isSol = paymentMethod === SOL_METHOD;
-      const phpValue = isSol ? amount * solPhpRate : amount;
 
       if (isSol) {
-        if (solPhpRate <= 0) {
-          showToast('SOL rate is not ready yet. Try again.');
+        if (!Number.isFinite(amount) || amount < 100) {
+          showToast('Minimum withdrawal is ₱100.');
           return;
         }
-        if (!Number.isFinite(amount) || phpValue < 100) {
-          showToast(`Minimum withdrawal is ₱100 (${(100 / solPhpRate).toFixed(4)} SOL).`);
-          return;
-        }
-        if (phpValue > appState.balancePhp) {
+        if (amount > appState.balancePhp) {
           showToast('Amount is more than your balance.');
           return;
         }
@@ -3102,10 +3071,10 @@
       try {
         let data;
         if (isSol) {
-          // SOL is sent automatically. The server deducts the balance first,
-          // sends the SOL, and saves the transaction signature.
+          // SOL is sent automatically. The server deducts the peso balance,
+          // converts it to SOL, sends the SOL, and saves the signature.
           btn.textContent = 'Sending SOL...';
-          data = await autoPayoutSolana(Math.round(amount * 1e8) / 1e8, accountNumber);
+          data = await autoPayoutSolana(Math.round(amount * 100) / 100, accountNumber);
         } else {
           data = await withdrawRequest('request', {
             amount: Math.round(amount * 100) / 100,
@@ -3123,9 +3092,11 @@
         document.getElementById('withdrawAmount').value = '';
         if (isSol) {
           const sig = String(data && data.txSignature ? data.txSignature : '');
+          const sentSol = Number(data && data.amountSol) || 0;
+          const solText = sentSol > 0 ? ` (${sentSol.toFixed(4)} SOL)` : '';
           showToast(sig
-            ? `SOL sent. Tx: ${sig.slice(0, 12)}...${sig.slice(-6)}`
-            : 'SOL sent to your wallet.');
+            ? `SOL sent${solText}. Tx: ${sig.slice(0, 12)}...${sig.slice(-6)}`
+            : `SOL sent${solText} to your wallet.`);
         } else {
           showToast('Withdrawal request sent. The admin will review it.');
         }
@@ -3143,7 +3114,7 @@
         } else if (error.code === 'daily_limit_exceeded') {
           showToast('Daily SOL withdrawal limit reached. Try again tomorrow.');
         } else if (error.code === 'minimum_withdrawal') {
-          showToast(`Minimum withdrawal is ₱100 (${(100 / solPhpRate).toFixed(4)} SOL).`);
+          showToast('Minimum withdrawal is ₱100.');
         } else if (error.code === 'payout_failed') {
           showToast('SOL payout failed. The amount went back to your balance.');
           refreshCloudBalance();

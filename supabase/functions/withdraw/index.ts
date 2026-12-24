@@ -3,8 +3,8 @@
 // The player requests a cash-out. The Firebase ID token is checked with Google,
 // then the amount is taken off the balance at once and a Pending row is made.
 //
-// Methods: GCash, Maya, Bank Transfer (amount in PHP) and Solana (SOL)
-// (amount in SOL, converted to PHP with the live SOL/PHP rate).
+// Methods: GCash, Maya, Bank Transfer and Solana (SOL). The amount is always
+// in PHP. For SOL, the peso amount is converted to SOL with the live rate.
 //
 // Secrets needed (Supabase Dashboard -> Edge Functions -> Secrets):
 //   FIREBASE_WEB_API_KEY   the apiKey from firebaseConfig in index.html
@@ -141,8 +141,9 @@ Deno.serve(async (req) => {
       const rate = await getSolPhpRate();
       if (rate === null) return json({ error: 'rate_unavailable' }, 503);
       solRate = Math.round(rate * 10000) / 10000;
-      solAmount = Math.round(amount * 1e8) / 1e8;
-      phpAmount = Math.round(solAmount * solRate * 100) / 100;
+      // The request amount is in pesos. Convert it to SOL for the payout.
+      phpAmount = Math.round(amount * 100) / 100;
+      solAmount = Math.round((phpAmount / solRate) * 1e8) / 1e8;
     } else if (account.length < 5 || account.length > 40) {
       return json({ error: 'invalid_account' }, 400);
     }

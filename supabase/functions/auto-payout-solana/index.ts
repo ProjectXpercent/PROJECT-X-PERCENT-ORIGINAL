@@ -162,25 +162,17 @@ Deno.serve(async (req) => {
   const user = await verifyFirebaseToken(idToken, firebaseApiKey);
   if (!user) return json({ error: 'unauthorized' }, 401);
 
-  let body: { amountSol?: number; walletAddress?: string } = {};
+  // The player enters pesos. "amountSol" is still accepted for old page
+  // versions that sent SOL directly.
+  let body: { amountPhp?: number; amountSol?: number; walletAddress?: string } = {};
   try {
     body = await req.json();
   } catch (_error) {
     return json({ error: 'invalid_json' }, 400);
   }
 
-  const amountSol = Math.round(Number(body.amountSol) * 1e8) / 1e8;
   const wallet = String(body.walletAddress || '').trim();
-  if (!Number.isFinite(amountSol) || amountSol <= 0) {
-    return json({ error: 'invalid_amount' }, 400);
-  }
   if (!SOL_ADDRESS_RE.test(wallet)) return json({ error: 'invalid_wallet' }, 400);
-
-  const maxPerTx = envNumber('SOL_MAX_PER_TX', 0.5);
-  const maxDaily = envNumber('SOL_DAILY_MAX', 2);
-  if (maxPerTx > 0 && amountSol > maxPerTx) {
-    return json({ error: 'max_tx_exceeded', maxPerTxSol: maxPerTx }, 400);
-  }
 
   const sender = loadHotWallet();
   if (!sender) return json({ error: 'solana_not_configured' }, 500);
@@ -188,6 +180,30 @@ Deno.serve(async (req) => {
   const rate = await getSolPhpRate();
   if (rate === null) return json({ error: 'rate_unavailable' }, 503);
   const solPhpRate = Math.round(rate * 10000) / 10000;
+
+  const hasPhp = body.amountPhp !== undefined && body.amountPhp !== null;
+  let amountPhp: number;
+  if (hasPhp) {
+    const php = Number(body.amountPhp);
+    if (!Number.isFinite(php) || php <= 0) return json({ error: 'invalid_amount' }, 400);
+    if (php < MIN_WITHDRAWAL_PHP) {
+      return json({ error: 'minimum_withdrawal', minimum: MIN_WITHDRAWAL_PHP }, 400);
+    }
+    amountPhp = Math.round(php * 100) / 100;
+  } else {
+    const sol = Number(body.amountSol);
+    if (!Number.isFinite(sol) || sol <= 0) return json({ error: 'invalid_amount' }, 400);
+    amountPhp = Math.round(sol * solPhpRate * 100) / 100;
+  }
+
+  // Convert pesos to SOL with the live rate. This is the amount sent.
+  const amountSol = Math.round((amountPhp / solPhpRate) * 1e8) / 1e8;
+
+  const maxPerTx = envNumber('SOL_MAX_PER_TX', 0.5);
+  const maxDaily = envNumber('SOL_DAILY_MAX', 2);
+  if (maxPerTx > 0 && amountSol > maxPerTx) {
+    return json({ error: 'max_tx_exceeded', maxPerTxSol: maxPerTx, solPhpRate }, 400);
+  }
 
   const { network, rpcUrl } = getNetworkConfig();
   const connection = new Connection(rpcUrl, 'confirmed');
