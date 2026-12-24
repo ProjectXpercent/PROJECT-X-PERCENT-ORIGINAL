@@ -1170,22 +1170,24 @@
 
       <form onsubmit="submitWithdrawal(event)" class="space-y-2.5 text-xs">
         <div>
-          <label for="withdrawAmount" class="block text-slate-300 mb-1 font-medium">Amount (PHP)</label>
+          <label for="withdrawAmount" class="block text-slate-300 mb-1 font-medium">Amount (<span id="withdrawAmountUnit">PHP</span>)</label>
           <input id="withdrawAmount" type="number" min="100" step="0.01" inputmode="decimal" placeholder="Minimum ₱100.00"
             class="w-full px-3 py-2.5 rounded-xl bg-obsidian-950 border border-white/15 focus:border-champagne-300/60 text-white outline-none" />
+          <p id="withdrawSolHint" class="hidden mt-1 text-[10px] text-slate-400 leading-relaxed"></p>
         </div>
 
         <div>
           <label for="withdrawMethod" class="block text-slate-300 mb-1 font-medium">Payment Method</label>
-          <select id="withdrawMethod" class="w-full px-3 py-2.5 rounded-xl bg-obsidian-950 border border-white/15 focus:border-champagne-300/60 text-white outline-none">
+          <select id="withdrawMethod" onchange="handleWithdrawMethodChange()" class="w-full px-3 py-2.5 rounded-xl bg-obsidian-950 border border-white/15 focus:border-champagne-300/60 text-white outline-none">
             <option value="GCash">GCash</option>
             <option value="Maya">Maya</option>
             <option value="Bank Transfer">Bank Transfer</option>
+            <option value="Solana (SOL)">Solana (SOL)</option>
           </select>
         </div>
 
         <div>
-          <label for="withdrawAccount" class="block text-slate-300 mb-1 font-medium">Account Number</label>
+          <label for="withdrawAccount" id="withdrawAccountLabel" class="block text-slate-300 mb-1 font-medium">Account Number</label>
           <input id="withdrawAccount" type="text" maxlength="40" placeholder="e.g. 0917 555 0192"
             class="w-full px-3 py-2.5 rounded-xl bg-obsidian-950 border border-white/15 focus:border-champagne-300/60 text-white outline-none" />
         </div>
@@ -2726,6 +2728,7 @@
       refreshCloudBalance();
       loadMyWithdrawals();
       loadNotifications();
+      handleWithdrawMethodChange();
       reportPxpHeight();
     }
 
@@ -2776,6 +2779,66 @@
       return `₱${amount.toFixed(2)}`;
     }
 
+    // ---- Solana payout option ----
+    const SOL_METHOD = 'Solana (SOL)';
+    const SOL_ADDRESS_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+    let solPhpRate = 0;
+
+    async function loadSolRate() {
+      if (solPhpRate > 0) return solPhpRate;
+      try {
+        const data = await withdrawRequest('sol_rate');
+        const rate = Number(data && data.solPhpRate);
+        if (Number.isFinite(rate) && rate > 0) solPhpRate = rate;
+      } catch (error) {}
+      return solPhpRate;
+    }
+
+    function updateWithdrawSolHint() {
+      const hint = document.getElementById('withdrawSolHint');
+      const input = document.getElementById('withdrawAmount');
+      if (!hint || !input) return;
+      if (document.getElementById('withdrawMethod').value !== SOL_METHOD) {
+        hint.classList.add('hidden');
+        return;
+      }
+      hint.classList.remove('hidden');
+      if (solPhpRate <= 0) {
+        hint.textContent = 'Loading SOL rate...';
+        return;
+      }
+      const minSol = 100 / solPhpRate;
+      input.min = String(Math.round(minSol * 1e8) / 1e8);
+      const sol = Number(input.value) || 0;
+      const lines = [`1 SOL ≈ ₱${solPhpRate.toFixed(2)}. Minimum ${minSol.toFixed(4)} SOL (₱100).`];
+      if (sol > 0) lines.push(`You get ≈ ₱${(sol * solPhpRate).toFixed(2)} from your balance.`);
+      hint.textContent = lines.join(' ');
+    }
+
+    function handleWithdrawMethodChange() {
+      const methodEl = document.getElementById('withdrawMethod');
+      const input = document.getElementById('withdrawAmount');
+      const unit = document.getElementById('withdrawAmountUnit');
+      const accountLabel = document.getElementById('withdrawAccountLabel');
+      const accountInput = document.getElementById('withdrawAccount');
+      if (!methodEl || !input) return;
+      const isSol = methodEl.value === SOL_METHOD;
+      if (unit) unit.textContent = isSol ? 'SOL' : 'PHP';
+      if (accountLabel) accountLabel.textContent = isSol ? 'SOL Wallet Address' : 'Account Number';
+      if (accountInput) accountInput.placeholder = isSol ? 'e.g. 7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU' : 'e.g. 0917 555 0192';
+      accountInput && accountInput.setAttribute('maxlength', isSol ? '44' : '40');
+      if (isSol) {
+        input.step = '0.00000001';
+        input.placeholder = 'Minimum ₱100 in SOL';
+        loadSolRate().then(updateWithdrawSolHint);
+      } else {
+        input.step = '0.01';
+        input.min = '100';
+        input.placeholder = 'Minimum ₱100.00';
+      }
+      updateWithdrawSolHint();
+    }
+
     function withdrawalRowsHtml(rows) {
       return rows.map(row => {
         const notes = [];
@@ -2789,7 +2852,7 @@
         return `
           <div class="p-2 rounded-lg bg-obsidian-950/90 border border-white/10">
             <div class="flex items-center justify-between gap-2">
-              <span class="font-bold text-champagne-300">${escapeHtml(formatWithdrawalAmount(row.amount_php))}</span>
+              <span class="font-bold text-champagne-300">${escapeHtml(formatWithdrawalAmount(row.amount_php))}${row.amount_sol ? ` <span class="text-[10px] text-slate-400">(≈ ${Number(row.amount_sol).toFixed(4)} SOL)</span>` : ''}</span>
               ${withdrawalStatusBadge(row.status)}
             </div>
             <div class="text-slate-400 truncate">${escapeHtml(row.payment_method)} • ${escapeHtml(row.account_number)}</div>
@@ -2966,18 +3029,39 @@
       const amount = Number(document.getElementById('withdrawAmount').value);
       const paymentMethod = document.getElementById('withdrawMethod').value;
       const accountNumber = document.getElementById('withdrawAccount').value.trim();
+      const isSol = paymentMethod === SOL_METHOD;
+      const phpValue = isSol ? amount * solPhpRate : amount;
 
-      if (!Number.isFinite(amount) || amount < 100) {
-        showToast('Minimum withdrawal is ₱100.');
-        return;
-      }
-      if (amount > appState.balancePhp) {
-        showToast('Amount is more than your balance.');
-        return;
-      }
-      if (accountNumber.length < 5) {
-        showToast('Enter a valid account number.');
-        return;
+      if (isSol) {
+        if (solPhpRate <= 0) {
+          showToast('SOL rate is not ready yet. Try again.');
+          return;
+        }
+        if (!Number.isFinite(amount) || phpValue < 100) {
+          showToast(`Minimum withdrawal is ₱100 (${(100 / solPhpRate).toFixed(4)} SOL).`);
+          return;
+        }
+        if (phpValue > appState.balancePhp) {
+          showToast('Amount is more than your balance.');
+          return;
+        }
+        if (!SOL_ADDRESS_RE.test(accountNumber)) {
+          showToast('Enter a valid Solana wallet address.');
+          return;
+        }
+      } else {
+        if (!Number.isFinite(amount) || amount < 100) {
+          showToast('Minimum withdrawal is ₱100.');
+          return;
+        }
+        if (amount > appState.balancePhp) {
+          showToast('Amount is more than your balance.');
+          return;
+        }
+        if (accountNumber.length < 5) {
+          showToast('Enter a valid account number.');
+          return;
+        }
       }
 
       const btn = document.getElementById('withdrawSubmitBtn');
@@ -2987,7 +3071,7 @@
 
       try {
         const data = await withdrawRequest('request', {
-          amount: Math.round(amount * 100) / 100,
+          amount: isSol ? Math.round(amount * 1e8) / 1e8 : Math.round(amount * 100) / 100,
           paymentMethod,
           accountNumber
         });
@@ -3005,6 +3089,10 @@
         if (error.code === 'insufficient_balance') {
           showToast('Amount is more than your balance.');
           refreshCloudBalance();
+        } else if (error.code === 'rate_unavailable') {
+          showToast('SOL rate is not available. Try again later.');
+        } else if (error.code === 'invalid_wallet') {
+          showToast('Enter a valid Solana wallet address.');
         } else {
           showToast('Could not send the request. Try again.');
         }

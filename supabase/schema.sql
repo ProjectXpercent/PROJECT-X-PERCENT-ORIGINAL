@@ -226,14 +226,28 @@ create table if not exists public.withdrawals (
   firebase_uid text not null,
   email text,
   amount_php numeric(14, 8) not null check (amount_php > 0),
-  payment_method text not null check (payment_method in ('GCash', 'Maya', 'Bank Transfer')),
+  payment_method text not null check (payment_method in ('GCash', 'Maya', 'Bank Transfer', 'Solana (SOL)')),
   account_number text not null,
   status text not null default 'Pending' check (status in ('Pending', 'Success', 'Rejected')),
   reference_number text,
   admin_note text,
   created_at timestamptz not null default now(),
-  reviewed_at timestamptz
+  reviewed_at timestamptz,
+  asset text not null default 'PHP' check (asset in ('PHP', 'SOL')),
+  amount_sol numeric(18, 8),
+  sol_php_rate numeric(14, 4)
 );
+
+-- Solana payouts: added after the first release.
+alter table public.withdrawals add column if not exists asset text not null default 'PHP';
+alter table public.withdrawals add column if not exists amount_sol numeric(18, 8);
+alter table public.withdrawals add column if not exists sol_php_rate numeric(14, 4);
+alter table public.withdrawals drop constraint if exists withdrawals_payment_method_check;
+alter table public.withdrawals add constraint withdrawals_payment_method_check
+  check (payment_method in ('GCash', 'Maya', 'Bank Transfer', 'Solana (SOL)'));
+alter table public.withdrawals drop constraint if exists withdrawals_asset_check;
+alter table public.withdrawals add constraint withdrawals_asset_check
+  check (asset in ('PHP', 'SOL'));
 
 create index if not exists withdrawals_status_created_idx
   on public.withdrawals (status, created_at desc);
@@ -243,12 +257,17 @@ create index if not exists withdrawals_uid_created_idx
 alter table public.withdrawals enable row level security;
 
 -- Takes the amount off the balance and creates a Pending request, in one step.
+-- p_amount is always the PHP value taken off the balance. For a Solana payout,
+-- p_sol_amount is the SOL amount and p_sol_php_rate is the rate used.
+drop function if exists public.request_withdrawal(text, text, numeric, text, text);
 create or replace function public.request_withdrawal(
   p_uid text,
   p_email text,
   p_amount numeric,
   p_method text,
-  p_account text
+  p_account text,
+  p_sol_amount numeric default null,
+  p_sol_php_rate numeric default null
 )
 returns uuid
 language plpgsql
@@ -258,15 +277,25 @@ as $$
 declare
   new_id uuid;
   new_balance numeric;
+  wallet text := trim(coalesce(p_account, ''));
 begin
   if p_amount is null or p_amount < 100 then
     raise exception 'minimum_withdrawal';
   end if;
-  if p_method not in ('GCash', 'Maya', 'Bank Transfer') then
+  if p_method not in ('GCash', 'Maya', 'Bank Transfer', 'Solana (SOL)') then
     raise exception 'invalid_method';
   end if;
-  if p_account is null or length(trim(p_account)) < 5 then
-    raise exception 'invalid_account';
+  if p_method = 'Solana (SOL)' then
+    if wallet !~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$' then
+      raise exception 'invalid_wallet';
+    end if;
+    if p_sol_amount is null or p_sol_amount <= 0 or p_sol_php_rate is null or p_sol_php_rate <= 0 then
+      raise exception 'invalid_amount';
+    end if;
+  else
+    if length(wallet) < 5 or length(wallet) > 40 then
+      raise exception 'invalid_account';
+    end if;
   end if;
 
   update public.balances
@@ -280,8 +309,13 @@ begin
     raise exception 'insufficient_balance';
   end if;
 
-  insert into public.withdrawals (firebase_uid, email, amount_php, payment_method, account_number)
-  values (p_uid, p_email, p_amount, p_method, trim(p_account))
+  insert into public.withdrawals
+    (firebase_uid, email, amount_php, payment_method, account_number, asset, amount_sol, sol_php_rate)
+  values
+    (p_uid, p_email, p_amount, p_method, wallet,
+     case when p_method = 'Solana (SOL)' then 'SOL' else 'PHP' end,
+     case when p_method = 'Solana (SOL)' then p_sol_amount else null end,
+     case when p_method = 'Solana (SOL)' then p_sol_php_rate else null end)
   returning id into new_id;
 
   return new_id;
@@ -331,9 +365,9 @@ begin
 end;
 $$;
 
-revoke all on function public.request_withdrawal(text, text, numeric, text, text) from public;
-revoke all on function public.request_withdrawal(text, text, numeric, text, text) from anon, authenticated;
-grant execute on function public.request_withdrawal(text, text, numeric, text, text) to service_role;
+revoke all on function public.request_withdrawal(text, text, numeric, text, text, numeric, numeric) from public;
+revoke all on function public.request_withdrawal(text, text, numeric, text, text, numeric, numeric) from anon, authenticated;
+grant execute on function public.request_withdrawal(text, text, numeric, text, text, numeric, numeric) to service_role;
 
 revoke all on function public.review_withdrawal(uuid, text, text, text) from public;
 revoke all on function public.review_withdrawal(uuid, text, text, text) from anon, authenticated;

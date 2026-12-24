@@ -74,8 +74,11 @@ supabase functions deploy admin --no-verify-jwt
 
 ### How a withdrawal works
 - Every new account starts with a **₱0.00** balance. There is no welcome bonus.
-- The player opens **Withdraw** in `index.html`, enters an amount (minimum ₱100), a channel and an account number.
+- The player opens **Withdraw** in `index.html`, picks a channel (GCash, Maya, Bank Transfer or **Solana (SOL)**), enters an amount and an account number or wallet address.
+- For **Solana (SOL)** the player enters the amount in SOL and gives a SOL wallet address. The `withdraw` function converts it to PHP with the live SOL/PHP rate (CoinGecko), takes the PHP value off the balance, and saves the SOL amount and the rate used. Minimum is ₱100 worth of SOL.
+- Optional: add `SOL_PHP_RATE` in **Edge Functions → Secrets** as a fixed SOL price in PHP. It is used only when the live rate cannot be read.
 - The `withdraw` function checks the Firebase token, then takes the amount off the balance at once and saves a **Pending** request.
+- Run `supabase/schema.sql` again after this update, then redeploy `withdraw` and `admin` (the same commands below).
 - `admin.html` shows the request with the email, user ID, amount, channel, account number and time.
 - **Approve** marks it **Success** and asks for the payout reference number.
 - **Reject** returns the amount to the player's balance.

@@ -378,6 +378,7 @@
               <option value="GCash">GCash</option>
               <option value="Maya">Maya</option>
               <option value="Bank Transfer">Bank Transfer</option>
+              <option value="Solana (SOL)">Solana (SOL)</option>
             </select>
           </div>
 
@@ -710,13 +711,23 @@
           <span class="text-slate-400">Amount:</span>
           <span class="font-bold text-emerald-400 text-sm">${escapeHtml(formatPhp(req.amount_php))}</span>
         </div>
+        ${req.amount_sol ? `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-slate-400">Send in SOL:</span>
+            <span class="font-bold text-champagne-300 text-sm">${Number(req.amount_sol).toFixed(6)} SOL</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-slate-400">SOL Rate Used:</span>
+            <span class="text-slate-300">${escapeHtml(formatPhp(req.sol_php_rate))} / SOL</span>
+          </div>
+        ` : ''}
         <div class="flex items-center justify-between gap-2">
           <span class="text-slate-400">Payment Method:</span>
           <span class="text-slate-200">${escapeHtml(req.payment_method)}</span>
         </div>
         <div class="flex items-center justify-between gap-2">
-          <span class="text-slate-400">Account Number:</span>
-          <span class="font-semibold text-champagne-200">${escapeHtml(req.account_number)}</span>
+          <span class="text-slate-400">${req.asset === 'SOL' ? 'SOL Wallet:' : 'Account Number:'}</span>
+          <span class="font-semibold text-champagne-200 break-all text-right">${escapeHtml(req.account_number)}</span>
         </div>
         <div class="flex items-center justify-between gap-2">
           <span class="text-slate-400">Requested:</span>
@@ -1015,6 +1026,7 @@
 
             <div class="text-right shrink-0">
               <div class="font-editorial text-2xl font-bold text-emerald-400 leading-none">${escapeHtml(formatPhp(item.amount_php))}</div>
+              ${item.amount_sol ? `<div class="text-[11px] font-semibold text-champagne-300 mt-1">≈ ${Number(item.amount_sol).toFixed(6)} SOL</div>` : ''}
               <div class="text-[10px] text-slate-500 mt-1">${escapeHtml(timeAgo(item.created_at))}</div>
             </div>
           </div>
@@ -1025,8 +1037,8 @@
               <span class="text-white font-semibold ml-1">${escapeHtml(item.payment_method)}</span>
             </div>
             <div>
-              <span class="text-slate-400">Account No.:</span>
-              <span class="text-champagne-200 font-semibold ml-1">${escapeHtml(item.account_number)}</span>
+              <span class="text-slate-400">${item.asset === 'SOL' ? 'SOL Wallet:' : 'Account No.:'}</span>
+              <span class="text-champagne-200 font-semibold ml-1 break-all">${escapeHtml(item.account_number)}</span>
             </div>
             <div>
               <span class="text-slate-400">Requested:</span>

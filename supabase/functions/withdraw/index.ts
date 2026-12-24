@@ -3,8 +3,12 @@
 // The player requests a cash-out. The Firebase ID token is checked with Google,
 // then the amount is taken off the balance at once and a Pending row is made.
 //
+// Methods: GCash, Maya, Bank Transfer (amount in PHP) and Solana (SOL)
+// (amount in SOL, converted to PHP with the live SOL/PHP rate).
+//
 // Secrets needed (Supabase Dashboard -> Edge Functions -> Secrets):
 //   FIREBASE_WEB_API_KEY   the apiKey from firebaseConfig in index.html
+//   SOL_PHP_RATE           optional; fixed SOL price in PHP if the live rate fails
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set by Supabase itself.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -15,8 +19,11 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-const ALLOWED_METHODS = new Set(['GCash', 'Maya', 'Bank Transfer']);
+const SOL_METHOD = 'Solana (SOL)';
+const ALLOWED_METHODS = new Set(['GCash', 'Maya', 'Bank Transfer', SOL_METHOD]);
 const MIN_WITHDRAWAL_PHP = 100;
+// A Solana wallet address is 32 to 44 base58 characters.
+const SOL_ADDRESS_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -39,6 +46,30 @@ async function verifyFirebaseToken(idToken: string, apiKey: string) {
   const user = data?.users?.[0];
   if (!user || user.emailVerified !== true) return null;
   return user as { localId: string; email?: string };
+}
+
+// SOL price in PHP. Uses the live rate from CoinGecko, then the fixed
+// SOL_PHP_RATE secret if the live rate cannot be read.
+async function getSolPhpRate(): Promise<number | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(
+      'https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=php',
+      { signal: controller.signal },
+    );
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = await res.json();
+      const rate = Number(data?.solana?.php);
+      if (Number.isFinite(rate) && rate > 0) return rate;
+    }
+  } catch (_error) {
+    // Falls through to the fixed secret.
+  }
+  const fixed = Number(Deno.env.get('SOL_PHP_RATE') || 0);
+  if (Number.isFinite(fixed) && fixed > 0) return fixed;
+  return null;
 }
 
 Deno.serve(async (req) => {
@@ -72,10 +103,17 @@ Deno.serve(async (req) => {
     return json({ error: 'invalid_json' }, 400);
   }
 
+  // Current SOL price in PHP for the withdraw form.
+  if (body.action === 'sol_rate') {
+    const rate = await getSolPhpRate();
+    if (rate === null) return json({ error: 'rate_unavailable' }, 503);
+    return json({ solPhpRate: rate, minPhp: MIN_WITHDRAWAL_PHP });
+  }
+
   if (body.action === 'mine') {
     const { data, error } = await db
       .from('withdrawals')
-      .select('id, amount_php, payment_method, account_number, status, reference_number, admin_note, created_at, reviewed_at')
+      .select('id, amount_php, amount_sol, asset, payment_method, account_number, status, reference_number, admin_note, created_at, reviewed_at')
       .eq('firebase_uid', user.localId)
       .order('created_at', { ascending: false })
       .limit(20);
@@ -87,22 +125,41 @@ Deno.serve(async (req) => {
     const amount = Number(body.amount);
     const method = String(body.paymentMethod || '');
     const account = String(body.accountNumber || '').trim();
+    const isSol = method === SOL_METHOD;
 
-    if (!Number.isFinite(amount) || amount < MIN_WITHDRAWAL_PHP) {
-      return json({ error: 'minimum_withdrawal', minimum: MIN_WITHDRAWAL_PHP }, 400);
-    }
     if (!ALLOWED_METHODS.has(method)) return json({ error: 'invalid_method' }, 400);
-    if (account.length < 5 || account.length > 40) {
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return json({ error: 'invalid_amount' }, 400);
+    }
+
+    let phpAmount = amount;
+    let solAmount: number | null = null;
+    let solRate: number | null = null;
+
+    if (isSol) {
+      if (!SOL_ADDRESS_RE.test(account)) return json({ error: 'invalid_wallet' }, 400);
+      const rate = await getSolPhpRate();
+      if (rate === null) return json({ error: 'rate_unavailable' }, 503);
+      solRate = Math.round(rate * 10000) / 10000;
+      solAmount = Math.round(amount * 1e8) / 1e8;
+      phpAmount = Math.round(solAmount * solRate * 100) / 100;
+    } else if (account.length < 5 || account.length > 40) {
       return json({ error: 'invalid_account' }, 400);
     }
 
-    const rounded = Math.round(amount * 100) / 100;
+    if (!Number.isFinite(phpAmount) || phpAmount < MIN_WITHDRAWAL_PHP) {
+      return json({ error: 'minimum_withdrawal', minimum: MIN_WITHDRAWAL_PHP, solPhpRate: solRate }, 400);
+    }
+
+    const rounded = Math.round(phpAmount * 100) / 100;
     const { data, error } = await db.rpc('request_withdrawal', {
       p_uid: user.localId,
       p_email: user.email ?? null,
       p_amount: rounded,
       p_method: method,
       p_account: account,
+      p_sol_amount: solAmount,
+      p_sol_php_rate: solRate,
     });
 
     if (error) {
@@ -111,7 +168,7 @@ Deno.serve(async (req) => {
         return json({ error: 'insufficient_balance' }, 400);
       }
       if (message.includes('minimum_withdrawal')) {
-        return json({ error: 'minimum_withdrawal', minimum: MIN_WITHDRAWAL_PHP }, 400);
+        return json({ error: 'minimum_withdrawal', minimum: MIN_WITHDRAWAL_PHP, solPhpRate: solRate }, 400);
       }
       return json({ error: 'request_failed', detail: message }, 500);
     }
@@ -125,6 +182,8 @@ Deno.serve(async (req) => {
     return json({
       id: data,
       amountPhp: rounded,
+      amountSol: solAmount,
+      solPhpRate: solRate,
       balancePhp: Number(balanceRow?.balance_php ?? 0),
     });
   }
