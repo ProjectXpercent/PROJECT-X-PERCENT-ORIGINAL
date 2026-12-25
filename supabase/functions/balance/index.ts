@@ -130,7 +130,7 @@ Deno.serve(async (req) => {
         .limit(20),
       db
         .from('withdrawals')
-        .select('id, amount_php, status, created_at, reviewed_at, admin_note, tx_signature')
+        .select('id, amount_php, status, created_at, reviewed_at, admin_note, tx_signature, send_after, manual_review')
         .eq('firebase_uid', user.localId)
         .order('created_at', { ascending: false })
         .limit(20),
@@ -203,6 +203,20 @@ Deno.serve(async (req) => {
 
     for (const row of withdrawalsRes.data ?? []) {
       const status = String(row.status || '');
+      if (status === 'pending') {
+        items.push({
+          id: `withdrawal-${row.id}`,
+          kind: 'withdrawal',
+          status: 'Pending',
+          amountPhp: money(row.amount_php),
+          title: `Withdrawal ₱${money(row.amount_php)} is pending`,
+          body: row.manual_review
+            ? 'Your request is waiting for admin review.'
+            : 'Your SOL will be sent in about 2 minutes.',
+          time: row.created_at,
+        });
+        continue;
+      }
       if (status === 'processing' || status === 'completed' || status === 'failed') {
         if (status === 'completed') {
           items.push({

@@ -132,18 +132,29 @@ supabase functions deploy balance --no-verify-jwt --project-ref lfvsxfwwhmvqisyr
 
    `--no-verify-jwt` is needed because the function checks the Firebase token itself.
 5. Test on Devnet: use a player account with at least ₱5 balance. Open **Withdraw**,
-   pick **Solana (SOL)**, enter a Devnet wallet address and an amount, and submit. The SOL
-   is sent at once. The history shows **Success** with the transaction signature. Open the
-   signature on `explorer.solana.com` (it adds `?cluster=devnet`).
+   pick **Solana (SOL)**, enter a Devnet wallet address and an amount, and submit. The
+   request is saved as **Pending**. Under ₱150, the SOL is sent about 2 minutes later by
+   the worker. ₱150 and up is held for the admin (`manual_review`); the admin taps
+   **Approve SOL Payout** in the admin panel, then the worker sends it. The history shows
+   **Success** with the transaction signature. Open the signature on `explorer.solana.com`
+   (it adds `?cluster=devnet`).
+   The worker runs from pg_cron every 20 seconds:
+   `select cron.schedule('process-sol-payouts', '20 seconds', $$select net.http_post(...)`
+   posting `{"action":"process_pending"}` to `auto-payout-solana`.
 
 How the limits and safety work:
 - Only signed-in players with a verified email can call the function.
 - `SOL_MAX_PER_TX` is the most SOL in one payout (default `0.5`).
 - `SOL_DAILY_MAX` is the most SOL one player can withdraw per day, Manila time (default `2`).
   Completed and processing rows count. Failed rows do not count.
-- Before sending, `lock_solana_payout` locks the player row, checks the limits and the
-  balance, takes the PHP value off `balances`, and saves a `processing` row. Two requests
-  at the same time cannot both pass.
+- When the player requests, `lock_solana_payout` locks the player row, checks the limits
+  and the balance, takes the PHP value off `balances`, and saves a `pending` row with
+  `send_after = now() + 2 minutes` (under ₱150) or `send_after = null` and
+  `manual_review = true` (₱150 and up). Two requests at the same time cannot both pass.
+- The worker claims due rows with `claim_due_solana_payouts` (locks each row and sets
+  `processing`, so the same payout is never sent twice). The admin approves held rows with
+  `approve_solana_payout` (sets `send_after = now()`) or rejects them with
+  `reject_solana_payout` (returns the pesos to the balance).
 - If the send fails, `fail_solana_payout` sets the row to `failed` and returns the amount
   to the balance once. If the send is confirmed, `complete_solana_payout` sets the row to
   `completed` and saves `tx_signature`.

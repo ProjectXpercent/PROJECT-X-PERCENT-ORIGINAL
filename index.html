@@ -2788,7 +2788,10 @@
         return '<span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 font-bold">Failed</span>';
       }
       if (status === 'processing') {
-        return '<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 font-bold">Processing</span>';
+        return '<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 font-bold">Withdrawing</span>';
+      }
+      if (status === 'pending') {
+        return '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">Pending</span>';
       }
       return '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">Pending</span>';
     }
@@ -3066,14 +3069,14 @@
       const btn = document.getElementById('withdrawSubmitBtn');
       const label = btn.textContent;
       btn.disabled = true;
-      btn.textContent = 'Sending...';
+      btn.textContent = 'Withdrawing...';
 
       try {
         let data;
         if (isSol) {
           // SOL is sent automatically. The server deducts the peso balance,
           // converts it to SOL, sends the SOL, and saves the signature.
-          btn.textContent = 'Sending SOL...';
+          btn.textContent = 'Withdrawing SOL...';
           data = await autoPayoutSolana(Math.round(amount * 100) / 100, accountNumber);
         } else {
           data = await withdrawRequest('request', {
@@ -3094,9 +3097,13 @@
           const sig = String(data && data.txSignature ? data.txSignature : '');
           const sentSol = Number(data && data.amountSol) || 0;
           const solText = sentSol > 0 ? ` (${sentSol.toFixed(4)} SOL)` : '';
-          showToast(sig
-            ? `SOL sent${solText}. Tx: ${sig.slice(0, 12)}...${sig.slice(-6)}`
-            : `SOL sent${solText} to your wallet.`);
+          if (data && data.manualReview) {
+            showToast(`Withdrawal request sent${solText}. It is held for admin review. You will get the SOL after approval.`);
+          } else if (sig) {
+            showToast(`SOL sent${solText}. Tx: ${sig.slice(0, 12)}...${sig.slice(-6)}`);
+          } else {
+            showToast(`Withdrawal request received${solText}. Your SOL will be sent in about 2 minutes.`);
+          }
         } else {
           showToast('Withdrawal request sent. The admin will review it.');
         }

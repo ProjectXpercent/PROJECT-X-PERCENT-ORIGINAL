@@ -267,6 +267,7 @@
           >
             <option value="ALL">All Statuses</option>
             <option value="Pending">Pending</option>
+            <option value="pending">Pending (SOL)</option>
             <option value="processing">Processing (SOL)</option>
             <option value="Success">Success</option>
             <option value="completed">Completed (SOL)</option>
@@ -844,12 +845,36 @@
       if (!confirm(`Reject the ${formatPhp(req.amount_php)} request from ${req.email || 'this user'}? The amount goes back to their balance.`)) return;
 
       try {
-        await adminRequest('review', { id: requestId, decision: 'Rejected', adminNote: 'Rejected by admin' });
+        if (req.status === 'pending') {
+          await adminRequest('reject_sol', { id: requestId, adminNote: 'Rejected by admin' });
+        } else {
+          await adminRequest('review', { id: requestId, decision: 'Rejected', adminNote: 'Rejected by admin' });
+        }
         showToast(`Rejected withdrawal from ${req.email || 'user'}.`);
         await loadPanelData();
       } catch (error) {
         if (error.message !== 'unauthorized') showToast(error.message || 'Could not reject the request.');
       }
+    }
+
+    // Approves a held SOL payout (150 PHP and up). The SOL is sent within seconds.
+    async function quickApproveSol(requestId) {
+      const req = withdrawalRequests.find(item => item.id === requestId);
+      if (!req) return;
+      if (!confirm(`Approve the ${formatPhp(req.amount_php)} SOL payout for ${req.email || 'this user'}? The SOL will be sent automatically.`)) return;
+
+      try {
+        await adminRequest('approve_sol', { id: requestId });
+        showToast(`Approved SOL payout for ${req.email || 'user'}. Sending now.`);
+        await loadPanelData();
+      } catch (error) {
+        if (error.message !== 'unauthorized') showToast(error.message || 'Could not approve the request.');
+      }
+    }
+
+    // A request needs the admin's review: manual methods (Pending) or a held SOL payout.
+    function needsReview(item) {
+      return item.status === 'Pending' || (item.status === 'pending' && item.manual_review === true);
     }
 
     // =========================================================================
@@ -911,7 +936,7 @@
     // =========================================================================
     // 6. RENDERING KPI CARDS, NOTIFICATIONS, WITHDRAWALS & USERS
     // =========================================================================
-    function getStatusBadge(status) {
+    function getStatusBadge(status, manual = false) {
       if (status === 'Success' || status === 'completed') {
         return `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">${status === 'completed' ? 'Completed' : 'Success'}</span>`;
       }
@@ -919,7 +944,10 @@
         return `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-rose-500/15 text-rose-300 border border-rose-500/30">${status === 'failed' ? 'Failed' : 'Rejected'}</span>`;
       }
       if (status === 'processing') {
-        return `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-sky-500/15 text-sky-300 border border-sky-500/30">Processing</span>`;
+        return `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-sky-500/15 text-sky-300 border border-sky-500/30">Withdrawing</span>`;
+      }
+      if (status === 'pending') {
+        return `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30">${manual ? 'For Review' : 'Pending'}</span>`;
       }
       return `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30">Pending</span>`;
     }
@@ -927,7 +955,7 @@
     function renderNotifications() {
       const badge = document.getElementById('notifBadgeCount');
       const listEl = document.getElementById('notifListContainer');
-      const pending = withdrawalRequests.filter(item => item.status === 'Pending');
+      const pending = withdrawalRequests.filter(needsReview);
 
       if (badge) {
         badge.textContent = String(pending.length);
@@ -1010,7 +1038,7 @@
       const totalBalance = users.reduce((acc, user) => acc + (Number(user.balance_php) || 0), 0);
       document.getElementById('statUsersSub').textContent = `${formatPhp(totalBalance)} total balances`;
 
-      const pendingItems = withdrawalRequests.filter(item => item.status === 'Pending');
+      const pendingItems = withdrawalRequests.filter(needsReview);
       const pendingSum = pendingItems.reduce((acc, item) => acc + (Number(item.amount_php) || 0), 0);
       document.getElementById('statPendingWithdrawals').textContent = String(pendingItems.length);
       document.getElementById('statPendingAmountSub').textContent = `${formatPhp(pendingSum)} awaiting review`;
@@ -1032,12 +1060,12 @@
 
       const reqListEl = document.getElementById('withdrawalRequestsList');
       reqListEl.innerHTML = visibleRequests.length ? visibleRequests.map(item => `
-        <div id="request-card-${escapeHtml(item.id)}" class="p-3.5 rounded-xl bg-obsidian-950/90 border ${item.status === 'Pending' ? 'border-champagne-300/55' : 'border-white/10'} space-y-2.5">
+        <div id="request-card-${escapeHtml(item.id)}" class="p-3.5 rounded-xl bg-obsidian-950/90 border ${needsReview(item) ? 'border-champagne-300/55' : 'border-white/10'} space-y-2.5">
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="font-bold text-sm text-white break-all">${escapeHtml(item.email || 'No email')}</span>
-                ${getStatusBadge(item.status)}
+                ${getStatusBadge(item.status, item.manual_review === true)}
               </div>
               <div class="text-[10px] text-slate-400 font-mono break-all mt-0.5">${escapeHtml(item.firebase_uid)}</div>
             </div>
@@ -1088,6 +1116,13 @@
               <button type="button" onclick="quickRejectRequest('${escapeHtml(item.id)}')" class="btn-obsidian px-3 py-1.5 text-xs text-rose-300">
                 Reject
               </button>
+            ` : item.status === 'pending' && item.manual_review === true ? `
+              <button type="button" onclick="quickApproveSol('${escapeHtml(item.id)}')" class="btn-champagne px-3.5 py-1.5 text-xs">
+                Approve SOL Payout
+              </button>
+              <button type="button" onclick="quickRejectRequest('${escapeHtml(item.id)}')" class="btn-obsidian px-3 py-1.5 text-xs text-rose-300">
+                Reject
+              </button>
             ` : `
               <button type="button" onclick="openPayoutModal('${escapeHtml(item.id)}')" class="btn-obsidian px-3 py-1.5 text-xs">
                 View
@@ -1123,7 +1158,7 @@
 
       const usersListEl = document.getElementById('platformUsersList');
       usersListEl.innerHTML = visibleUsers.length ? visibleUsers.map(user => {
-        const pendingCount = withdrawalRequests.filter(item => item.firebase_uid === user.firebase_uid && item.status === 'Pending').length;
+        const pendingCount = withdrawalRequests.filter(item => item.firebase_uid === user.firebase_uid && needsReview(item)).length;
         return `
           <button type="button" onclick="openUserDetail('${escapeHtml(user.firebase_uid)}')" class="w-full text-left py-2.5 flex items-center justify-between gap-3 hover:bg-white/5 rounded-lg px-1.5 transition">
             <div class="min-w-0">

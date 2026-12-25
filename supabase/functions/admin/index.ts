@@ -90,7 +90,7 @@ Deno.serve(async (req) => {
         .limit(1000),
       db
         .from('withdrawals')
-        .select('id, firebase_uid, user_id, email, amount_php, amount_sol, sol_php_rate, asset, payment_method, account_number, wallet_address, status, reference_number, admin_note, tx_signature, payout_network, payout_error, created_at, reviewed_at')
+        .select('id, firebase_uid, user_id, email, amount_php, amount_sol, sol_php_rate, asset, payment_method, account_number, wallet_address, status, reference_number, admin_note, tx_signature, payout_network, payout_error, send_after, manual_review, created_at, reviewed_at')
         .order('created_at', { ascending: false })
         .limit(500),
       db
@@ -154,6 +154,36 @@ Deno.serve(async (req) => {
     }
 
     return json({ ok: true, id, decision });
+  }
+
+  // Approves a held SOL payout. The worker sends the SOL on its next run.
+  if (body.action === 'approve_sol') {
+    const id = String(body.id || '');
+    if (!id) return json({ error: 'missing_id' }, 400);
+    const { error } = await db.rpc('approve_solana_payout', { p_id: id });
+    if (error) {
+      const message = error.message || '';
+      if (message.includes('not_pending')) return json({ error: 'already_reviewed' }, 409);
+      return json({ error: 'approve_failed', detail: message }, 500);
+    }
+    return json({ ok: true, id, decision: 'Approved' });
+  }
+
+  // Rejects a pending SOL payout and returns the pesos to the player.
+  if (body.action === 'reject_sol') {
+    const id = String(body.id || '');
+    if (!id) return json({ error: 'missing_id' }, 400);
+    const { error } = await db.rpc('reject_solana_payout', {
+      p_id: id,
+      p_note: body.adminNote ?? 'Rejected by admin',
+    });
+    if (error) {
+      const message = error.message || '';
+      if (message.includes('not_pending')) return json({ error: 'already_reviewed' }, 409);
+      if (message.includes('not_found')) return json({ error: 'not_found' }, 404);
+      return json({ error: 'reject_failed', detail: message }, 500);
+    }
+    return json({ ok: true, id, decision: 'Rejected' });
   }
 
   return json({ error: 'invalid_action' }, 400);

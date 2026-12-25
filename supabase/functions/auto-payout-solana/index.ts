@@ -1,16 +1,19 @@
 // PROJECT X PERCENT — Supabase Edge Function "auto-payout-solana".
 //
 // Sends SOL from the hot wallet to the player's wallet automatically.
-// The network is Solana Devnet by default, so no real money is used.
 // The private key stays in Supabase Secrets and is never sent to the browser.
 //
-// How it prevents double payouts:
+// Flow:
 //   1. Verify the Firebase ID token (only signed-in, verified players).
-//   2. Check the hot wallet has enough SOL.
+//   2. Convert the peso amount to SOL with the live rate.
 //   3. Call lock_solana_payout: in one database transaction it locks the player,
 //      checks the daily limit and the balance, takes the PHP value off the
-//      balance and inserts a "processing" row. No two requests can pass together.
-//   4. Send the SOL with SystemProgram.transfer and wait for confirmation.
+//      balance and inserts a "pending" row.
+//        - Under 150 PHP: send_after = now() + 2 minutes (short pending wait).
+//        - 150 PHP or more: held (send_after is null) for admin review.
+//   4. A scheduled tick (action "process_pending", called by pg_cron every
+//      20 seconds) claims due rows with claim_due_solana_payouts, sends the SOL
+//      with SystemProgram.transfer and waits for confirmation.
 //   5. On success, call complete_solana_payout (status "completed", tx signature).
 //      On failure, call fail_solana_payout (status "failed", money goes back).
 //
@@ -41,8 +44,21 @@ const CORS_HEADERS = {
 };
 
 const MIN_WITHDRAWAL_PHP = 5;
+// Payouts of this size or more are held for admin review.
+const MANUAL_REVIEW_PHP = 150;
 const SOL_ADDRESS_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const B58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+
+type DueRow = {
+  id: string;
+  firebase_uid?: string;
+  email?: string;
+  wallet_address?: string;
+  amount_php?: number | string;
+  amount_sol?: number | string;
+  sol_php_rate?: number | string;
+  payout_network?: string;
+};
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -139,19 +155,151 @@ function loadHotWallet(): Keypair | null {
   }
 }
 
-function getNetworkConfig() {
-  const raw = (Deno.env.get('SOLANA_NETWORK') || 'devnet').trim().toLowerCase();
+function rpcForNetwork(network: string | null | undefined): { network: string; rpcUrl: string } {
+  const raw = String(network || Deno.env.get('SOLANA_NETWORK') || 'devnet').trim().toLowerCase();
   const isMainnet = raw === 'mainnet' || raw === 'mainnet-beta';
-  const network = isMainnet ? 'mainnet-beta' : 'devnet';
-  const rpcUrl = (Deno.env.get('SOLANA_RPC_URL') || '').trim() ||
-    (isMainnet ? 'https://api.mainnet-beta.solana.com' : 'https://api.devnet.solana.com');
-  return { network, rpcUrl };
+  const net = isMainnet ? 'mainnet-beta' : 'devnet';
+  const custom = (Deno.env.get('SOLANA_RPC_URL') || '').trim();
+  const defaultUrl = net === 'mainnet-beta'
+    ? 'https://api.mainnet-beta.solana.com'
+    : 'https://api.devnet.solana.com';
+  return { network: net, rpcUrl: (!network && custom) ? custom : defaultUrl };
+}
+
+// Sends SOL and waits for confirmation. Throws on failure. Returns the signature.
+async function sendSol(
+  sender: Keypair,
+  recipient: PublicKey,
+  lamports: number,
+  connection: Connection,
+): Promise<string> {
+  let signature = '';
+  try {
+    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed');
+    const transaction = new Transaction({
+      feePayer: sender.publicKey,
+      blockhash,
+      lastValidBlockHeight,
+    }).add(
+      SystemProgram.transfer({
+        fromPubkey: sender.publicKey,
+        toPubkey: recipient,
+        lamports,
+      }),
+    );
+    transaction.sign(sender);
+    signature = await connection.sendRawTransaction(transaction.serialize(), {
+      skipPreflight: false,
+      maxRetries: 3,
+    });
+    const confirmation = await connection.confirmTransaction(
+      { signature, blockhash, lastValidBlockHeight },
+      'confirmed',
+    );
+    if (confirmation.value.err) {
+      throw new Error(`Transaction failed: ${JSON.stringify(confirmation.value.err)}`);
+    }
+    return signature;
+  } catch (error) {
+    // A timeout does not always mean the transaction failed. Check its status
+    // before giving the money back, so a landed transaction is not refunded.
+    if (signature) {
+      try {
+        const statuses = await connection.getSignatureStatuses([signature]);
+        const status = statuses.value?.[0];
+        if (
+          status && !status.err &&
+          (status.confirmationStatus === 'confirmed' || status.confirmationStatus === 'finalized')
+        ) {
+          return signature;
+        }
+      } catch (_checkError) {
+        // Treat as not landed.
+      }
+    }
+    throw error;
+  }
 }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
+  let body: {
+    action?: string;
+    amountPhp?: number;
+    amountSol?: number;
+    walletAddress?: string;
+  } = {};
+  try {
+    body = await req.json();
+  } catch (_error) {
+    return json({ error: 'invalid_json' }, 400);
+  }
+
+  const db = createClient(
+    Deno.env.get('SUPABASE_URL')!,
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+  );
+
+  // ---- Worker: sends SOL payouts that are due (called by pg_cron) ----
+  // Only sends rows that are already due (send_after passed) or approved by the
+  // admin. claim_due_solana_payouts locks each row, so repeated calls cannot
+  // pay the same request twice.
+  if (body.action === 'process_pending') {
+    const sender = loadHotWallet();
+    if (!sender) return json({ error: 'solana_not_configured' }, 500);
+
+    const { data: dueRows, error: claimError } = await db.rpc('claim_due_solana_payouts', {
+      p_limit: 5,
+    });
+    if (claimError) {
+      console.error('claim_due_solana_payouts failed:', claimError.message);
+      return json({ error: 'claim_failed', detail: claimError.message }, 500);
+    }
+
+    const rows = (Array.isArray(dueRows) ? dueRows : []) as DueRow[];
+    const results: Array<Record<string, unknown>> = [];
+
+    for (const row of rows) {
+      const withdrawalId = String(row.id || '');
+      if (!withdrawalId) continue;
+      try {
+        const wallet = String(row.wallet_address || '').trim();
+        if (!SOL_ADDRESS_RE.test(wallet)) throw new Error('invalid_wallet');
+        const amountSol = Number(row.amount_sol);
+        if (!Number.isFinite(amountSol) || amountSol <= 0) throw new Error('invalid_amount');
+        const recipient = new PublicKey(wallet);
+        const lamports = Math.round(amountSol * LAMPORTS_PER_SOL);
+        const { network, rpcUrl } = rpcForNetwork(row.payout_network);
+        const connection = new Connection(rpcUrl, 'confirmed');
+
+        const hotBalance = await connection.getBalance(sender.publicKey, 'confirmed');
+        if (hotBalance < lamports + 5000) throw new Error('hot_wallet_insufficient');
+
+        const signature = await sendSol(sender, recipient, lamports, connection);
+        const { error: completeError } = await db.rpc('complete_solana_payout', {
+          p_id: withdrawalId,
+          p_tx_signature: signature,
+        });
+        if (completeError) {
+          console.error('Solana payout sent but status update failed:', withdrawalId, signature, completeError.message);
+          results.push({ id: withdrawalId, status: 'completed', txSignature: signature, statusUpdateError: completeError.message });
+        } else {
+          results.push({ id: withdrawalId, status: 'completed', txSignature: signature, network });
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.error('Solana payout failed:', withdrawalId, message);
+        await db.rpc('fail_solana_payout', { p_id: withdrawalId, p_error: message });
+        results.push({ id: withdrawalId, status: 'failed', error: message });
+      }
+    }
+
+    return json({ ok: true, processed: results.length, results });
+  }
+
+  // ---- Player request: create a pending SOL payout ----
   const authHeader = req.headers.get('Authorization') || '';
   const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
   if (!idToken) return json({ error: 'missing_token' }, 401);
@@ -161,15 +309,6 @@ Deno.serve(async (req) => {
 
   const user = await verifyFirebaseToken(idToken, firebaseApiKey);
   if (!user) return json({ error: 'unauthorized' }, 401);
-
-  // The player enters pesos. "amountSol" is still accepted for old page
-  // versions that sent SOL directly.
-  let body: { amountPhp?: number; amountSol?: number; walletAddress?: string } = {};
-  try {
-    body = await req.json();
-  } catch (_error) {
-    return json({ error: 'invalid_json' }, 400);
-  }
 
   const wallet = String(body.walletAddress || '').trim();
   if (!SOL_ADDRESS_RE.test(wallet)) return json({ error: 'invalid_wallet' }, 400);
@@ -181,6 +320,8 @@ Deno.serve(async (req) => {
   if (rate === null) return json({ error: 'rate_unavailable' }, 503);
   const solPhpRate = Math.round(rate * 10000) / 10000;
 
+  // The player enters pesos. "amountSol" is still accepted for old page
+  // versions that sent SOL directly.
   const hasPhp = body.amountPhp !== undefined && body.amountPhp !== null;
   let amountPhp: number;
   if (hasPhp) {
@@ -205,7 +346,7 @@ Deno.serve(async (req) => {
     return json({ error: 'max_tx_exceeded', maxPerTxSol: maxPerTx, solPhpRate }, 400);
   }
 
-  const { network, rpcUrl } = getNetworkConfig();
+  const { network, rpcUrl } = rpcForNetwork(null);
   const connection = new Connection(rpcUrl, 'confirmed');
 
   let recipient: PublicKey;
@@ -228,12 +369,8 @@ Deno.serve(async (req) => {
     return json({ error: 'rpc_unavailable' }, 503);
   }
 
-  const db = createClient(
-    Deno.env.get('SUPABASE_URL')!,
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
-  );
-
-  // Atomically: check limits, deduct the PHP balance, insert a "processing" row.
+  // Atomically: check limits, deduct the PHP balance, insert a "pending" row.
+  // Under 150 PHP it is sent after 2 minutes. 150 PHP and up is held for admin review.
   const { data: locked, error: lockError } = await db.rpc('lock_solana_payout', {
     p_uid: user.localId,
     p_email: user.email ?? null,
@@ -266,93 +403,32 @@ Deno.serve(async (req) => {
     return json({ error: 'lock_failed', detail: message }, 500);
   }
 
-  const withdrawalId = String((locked as { id?: string })?.id || '');
+  const info = (locked || {}) as {
+    id?: string;
+    amountPhp?: number;
+    amountSol?: number;
+    solPhpRate?: number;
+    balancePhp?: number;
+    manualReview?: boolean;
+    sendAfter?: string | null;
+  };
+  const withdrawalId = String(info.id || '');
   if (!withdrawalId) return json({ error: 'lock_failed', detail: 'missing withdrawal id' }, 500);
-
-  // Send the SOL with SystemProgram.transfer.
-  let signature = '';
-  try {
-    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed');
-    const transaction = new Transaction({
-      feePayer: sender.publicKey,
-      blockhash,
-      lastValidBlockHeight,
-    }).add(
-      SystemProgram.transfer({
-        fromPubkey: sender.publicKey,
-        toPubkey: recipient,
-        lamports,
-      }),
-    );
-    transaction.sign(sender);
-    signature = await connection.sendRawTransaction(transaction.serialize(), {
-      skipPreflight: false,
-      maxRetries: 3,
-    });
-    const confirmation = await connection.confirmTransaction(
-      { signature, blockhash, lastValidBlockHeight },
-      'confirmed',
-    );
-    if (confirmation.value.err) {
-      throw new Error(`Transaction failed: ${JSON.stringify(confirmation.value.err)}`);
-    }
-  } catch (error) {
-    // A timeout does not always mean the transaction failed. Check its status
-    // before giving the money back, so a landed transaction is not refunded.
-    let landed = false;
-    if (signature) {
-      try {
-        const statuses = await connection.getSignatureStatuses([signature]);
-        const status = statuses.value?.[0];
-        if (
-          status && !status.err &&
-          (status.confirmationStatus === 'confirmed' || status.confirmationStatus === 'finalized')
-        ) {
-          landed = true;
-        }
-      } catch (_checkError) {
-        // Treat as not landed.
-      }
-    }
-
-    if (!landed) {
-      const message = error instanceof Error ? error.message : String(error);
-      console.error('Solana payout failed:', withdrawalId, message);
-      await db.rpc('fail_solana_payout', { p_id: withdrawalId, p_error: message });
-      return json({
-        error: 'payout_failed',
-        detail: message,
-        withdrawalId,
-        refunded: true,
-      }, 502);
-    }
-  }
-
-  const { error: completeError } = await db.rpc('complete_solana_payout', {
-    p_id: withdrawalId,
-    p_tx_signature: signature,
-  });
-  if (completeError) {
-    // The SOL was sent. Keep the signature in the reply so it can be checked.
-    console.error('Solana payout sent but status update failed:', withdrawalId, signature, completeError.message);
-    return json({
-      error: 'tx_sent_status_failed',
-      detail: completeError.message,
-      withdrawalId,
-      txSignature: signature,
-    }, 500);
-  }
+  const manualReview = info.manualReview === true || amountPhp >= MANUAL_REVIEW_PHP;
 
   return json({
     ok: true,
     withdrawalId,
-    status: 'completed',
-    amountSol: Number((locked as { amountSol?: number })?.amountSol ?? amountSol),
-    amountPhp: Number((locked as { amountPhp?: number })?.amountPhp ?? 0),
+    status: 'pending',
+    manualReview,
+    sendAfter: info.sendAfter ?? null,
+    amountSol: Number(info.amountSol ?? amountSol),
+    amountPhp: Number(info.amountPhp ?? amountPhp),
     solPhpRate,
-    txSignature: signature,
     network,
-    explorerUrl: `https://explorer.solana.com/tx/${signature}${network === 'devnet' ? '?cluster=devnet' : ''}`,
-    balancePhp: Number((locked as { balancePhp?: number })?.balancePhp ?? 0),
+    balancePhp: Number(info.balancePhp ?? 0),
+    message: manualReview
+      ? 'Withdrawal request sent. It is held for admin review.'
+      : 'Withdrawal request sent. Your SOL will be sent in about 2 minutes.',
   });
 });

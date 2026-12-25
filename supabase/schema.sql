@@ -254,9 +254,11 @@ alter table public.withdrawals add column if not exists wallet_address text;
 alter table public.withdrawals add column if not exists tx_signature text;
 alter table public.withdrawals add column if not exists payout_error text;
 alter table public.withdrawals add column if not exists payout_network text;
+alter table public.withdrawals add column if not exists send_after timestamptz;
+alter table public.withdrawals add column if not exists manual_review boolean not null default false;
 alter table public.withdrawals drop constraint if exists withdrawals_status_check;
 alter table public.withdrawals add constraint withdrawals_status_check
-  check (status in ('Pending', 'Success', 'Rejected', 'processing', 'completed', 'failed'));
+  check (status in ('Pending', 'Success', 'Rejected', 'pending', 'processing', 'completed', 'failed'));
 
 create index if not exists withdrawals_status_created_idx
   on public.withdrawals (status, created_at desc);
@@ -492,6 +494,7 @@ declare
   new_id uuid;
   used_sol numeric;
   day_start timestamptz;
+  manual_hold boolean;
 begin
   if wallet !~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$' then
     raise exception 'invalid_wallet';
@@ -537,16 +540,26 @@ begin
     raise exception 'insufficient_balance';
   end if;
 
+  -- Small payouts wait 2 minutes before they are sent. Payouts of 150 PHP or
+  -- more are held (send_after is null) until the admin approves them.
+  manual_hold := php_amount >= 150;
+
   insert into public.withdrawals
     (firebase_uid, user_id, email, amount_php, payment_method, account_number,
-     wallet_address, asset, amount_sol, sol_php_rate, status, payout_network)
+     wallet_address, asset, amount_sol, sol_php_rate, status, payout_network,
+     send_after, manual_review)
   values
     (p_uid, p_uid, p_email, php_amount, 'Solana (SOL)', wallet,
-     wallet, 'SOL', p_amount_sol, p_sol_php_rate, 'processing', coalesce(p_network, 'devnet'))
+     wallet, 'SOL', p_amount_sol, p_sol_php_rate, 'pending', coalesce(p_network, 'devnet'),
+     case when manual_hold then null else now() + interval '2 minutes' end,
+     manual_hold)
   returning id into new_id;
 
   return jsonb_build_object(
     'id', new_id,
+    'status', 'pending',
+    'manualReview', manual_hold,
+    'sendAfter', case when manual_hold then null else now() + interval '2 minutes' end,
     'amountPhp', php_amount,
     'amountSol', p_amount_sol,
     'solPhpRate', p_sol_php_rate,
@@ -632,3 +645,110 @@ $$;
 revoke all on function public.fail_solana_payout(uuid, text) from public;
 revoke all on function public.fail_solana_payout(uuid, text) from anon, authenticated;
 grant execute on function public.fail_solana_payout(uuid, text) to service_role;
+
+-- Claims SOL payouts that are due to be sent (send_after has passed). Each row
+-- is locked and changed to `processing` in one step, so two workers never send
+-- the same payout twice.
+create or replace function public.claim_due_solana_payouts(p_limit int default 5)
+returns table (
+  id uuid,
+  firebase_uid text,
+  email text,
+  wallet_address text,
+  amount_php numeric,
+  amount_sol numeric,
+  sol_php_rate numeric,
+  payout_network text
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  return query
+  with due as (
+    select w.id
+      from public.withdrawals w
+     where w.asset = 'SOL'
+       and w.status = 'pending'
+       and w.send_after is not null
+       and w.send_after <= now()
+     order by w.send_after
+     limit greatest(1, least(coalesce(p_limit, 5), 20))
+     for update skip locked
+  )
+  update public.withdrawals w
+     set status = 'processing'
+    from due
+   where w.id = due.id
+  returning w.id, w.firebase_uid, w.email,
+            coalesce(w.wallet_address, w.account_number), w.amount_php,
+            w.amount_sol, w.sol_php_rate, w.payout_network;
+end;
+$$;
+
+revoke all on function public.claim_due_solana_payouts(int) from public;
+revoke all on function public.claim_due_solana_payouts(int) from anon, authenticated;
+grant execute on function public.claim_due_solana_payouts(int) to service_role;
+
+-- Admin approves a held SOL payout. The worker sends it on its next run.
+create or replace function public.approve_solana_payout(p_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.withdrawals
+     set send_after = now(),
+         manual_review = false,
+         admin_note = nullif(trim(coalesce(admin_note, '')), '')
+   where id = p_id
+     and asset = 'SOL'
+     and status = 'pending';
+
+  if not found then
+    raise exception 'not_pending';
+  end if;
+end;
+$$;
+
+revoke all on function public.approve_solana_payout(uuid) from public;
+revoke all on function public.approve_solana_payout(uuid) from anon, authenticated;
+grant execute on function public.approve_solana_payout(uuid) to service_role;
+
+-- Admin rejects a pending SOL payout and returns the money to the player.
+create or replace function public.reject_solana_payout(p_id uuid, p_note text default null)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  req public.withdrawals%rowtype;
+  clean_note text := nullif(trim(coalesce(p_note, '')), '');
+begin
+  select * into req from public.withdrawals where id = p_id for update;
+  if not found then
+    raise exception 'not_found';
+  end if;
+  if req.asset <> 'SOL' or req.status <> 'pending' then
+    raise exception 'not_pending';
+  end if;
+
+  update public.balances
+     set balance_php = balance_php + req.amount_php,
+         updated_at = now()
+   where firebase_uid = req.firebase_uid;
+
+  update public.withdrawals
+     set status = 'Rejected',
+         admin_note = coalesce(clean_note, 'Rejected by admin'),
+         reviewed_at = now()
+   where id = p_id;
+end;
+$$;
+
+revoke all on function public.reject_solana_payout(uuid, text) from public;
+revoke all on function public.reject_solana_payout(uuid, text) from anon, authenticated;
+grant execute on function public.reject_solana_payout(uuid, text) to service_role;
