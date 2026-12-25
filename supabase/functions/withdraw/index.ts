@@ -48,6 +48,37 @@ async function verifyFirebaseToken(idToken: string, apiKey: string) {
   return user as { localId: string; email?: string };
 }
 
+// IP address of the caller, from the proxy headers of the platform.
+function clientIp(req: Request): string {
+  const forwarded = req.headers.get('x-forwarded-for') || '';
+  const first = forwarded.split(',')[0]?.trim() || '';
+  return first || req.headers.get('cf-connecting-ip')?.trim() || req.headers.get('x-real-ip')?.trim() || '';
+}
+
+// Country of the caller (for example "PH"). Returns '' when it cannot be read.
+// Players outside the Philippines may withdraw with Solana (SOL) only.
+async function getRequestCountry(req: Request): Promise<string> {
+  const ip = clientIp(req);
+  if (!ip || !/^[0-9a-fA-F:.]+$/.test(ip)) return '';
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    const res = await fetch(`https://ipwho.is/${encodeURIComponent(ip)}?fields=country_code,success`, {
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.success !== false && typeof data.country_code === 'string' && data.country_code) {
+        return data.country_code.toUpperCase();
+      }
+    }
+  } catch (_error) {
+    // Unknown country: the request is not blocked here.
+  }
+  return '';
+}
+
 // SOL price in PHP. Uses the live rate from CoinGecko, then the fixed
 // SOL_PHP_RATE secret if the live rate cannot be read.
 async function getSolPhpRate(): Promise<number | null> {
@@ -130,6 +161,14 @@ Deno.serve(async (req) => {
     if (!ALLOWED_METHODS.has(method)) return json({ error: 'invalid_method' }, 400);
     if (!Number.isFinite(amount) || amount <= 0) {
       return json({ error: 'invalid_amount' }, 400);
+    }
+
+    // Outside the Philippines only Solana (SOL) is allowed.
+    if (!isSol) {
+      const country = await getRequestCountry(req);
+      if (country && country !== 'PH') {
+        return json({ error: 'sol_only', country }, 400);
+      }
     }
 
     let phpAmount = amount;

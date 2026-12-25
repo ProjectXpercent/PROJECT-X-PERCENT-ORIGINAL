@@ -1187,6 +1187,7 @@
             <option value="Bank Transfer">Bank Transfer</option>
             <option value="Solana (SOL)">Solana (SOL)</option>
           </select>
+          <p id="withdrawCountryNote" class="hidden mt-1 text-[10px] text-amber-300/90 leading-relaxed"></p>
         </div>
 
         <div>
@@ -1340,6 +1341,14 @@
     // =========================================================================
     const STORAGE_KEY = 'px_percent_luxury_v5';
     const PHP_TO_USD = 0.0175;
+    const MIN_WITHDRAWAL_PHP = 5;
+    const MIN_WITHDRAWAL_USD = Math.ceil(MIN_WITHDRAWAL_PHP * PHP_TO_USD * 100) / 100;
+    // Country check: players outside the Philippines use USD and can withdraw
+    // with Solana (SOL) only.
+    let visitorCountry = '';
+    function isOutsidePhilippines() {
+      return !!visitorCountry && visitorCountry !== 'PH';
+    }
     const DEFAULT_STATE = {
       loggedIn: false,
       currentUser: '',
@@ -1757,7 +1766,7 @@
       appState = {
         ...appState,
         currentUser: data.displayName || appState.currentUser,
-        currency: data.currency === 'USD' ? 'USD' : 'PHP',
+        currency: isOutsidePhilippines() ? 'USD' : (data.currency === 'USD' ? 'USD' : 'PHP'),
         activeTab: ['shop', 'game', 'reseller', 'referrals'].includes(localTab) ? localTab : (['shop', 'game', 'reseller', 'referrals'].includes(data.activeTab) ? data.activeTab : 'shop'),
         activeGame: ['menu', 'flappy', 'piano'].includes(localGame) ? localGame : 'menu',
         pianoSong: typeof data.pianoSong === 'string' ? data.pianoSong : 'let_it_be',
@@ -2478,6 +2487,10 @@
     }
 
     function toggleCurrency() {
+      if (isOutsidePhilippines()) {
+        showToast('Your currency is set to USD because you are outside the Philippines.');
+        return;
+      }
       appState.currency = appState.currency === 'PHP' ? 'USD' : 'PHP';
       saveAppState();
       renderAll();
@@ -2732,7 +2745,7 @@
       refreshCloudBalance();
       loadMyWithdrawals();
       loadNotifications();
-      handleWithdrawMethodChange();
+      applyWithdrawCountryUi();
       reportPxpHeight();
     }
 
@@ -2810,12 +2823,43 @@
 
     function formatWithdrawalAmount(value) {
       const amount = Number(value) || 0;
+      if (appState.currency === 'USD') {
+        return `$${(amount * PHP_TO_USD).toFixed(2)}`;
+      }
       return `₱${amount.toFixed(2)}`;
+    }
+
+    function minWithdrawalLabel() {
+      return appState.currency === 'USD' ? `$${MIN_WITHDRAWAL_USD.toFixed(2)}` : `₱${MIN_WITHDRAWAL_PHP.toFixed(2)}`;
     }
 
     // ---- Solana payout option ----
     const SOL_METHOD = 'Solana (SOL)';
     const SOL_ADDRESS_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+    const WITHDRAW_ALL_METHODS_HTML = '<option value="GCash">GCash</option><option value="Maya">Maya</option><option value="Bank Transfer">Bank Transfer</option><option value="Solana (SOL)">Solana (SOL)</option>';
+
+    // Players outside the Philippines can withdraw with Solana (SOL) only.
+    function applyWithdrawCountryUi() {
+      const methodEl = document.getElementById('withdrawMethod');
+      const noteEl = document.getElementById('withdrawCountryNote');
+      if (!methodEl) return;
+      const outside = isOutsidePhilippines();
+      if (outside) {
+        if (methodEl.options.length !== 1 || methodEl.value !== SOL_METHOD) {
+          methodEl.innerHTML = `<option value="${SOL_METHOD}">${SOL_METHOD}</option>`;
+          methodEl.value = SOL_METHOD;
+        }
+      } else if (methodEl.options.length === 1) {
+        methodEl.innerHTML = WITHDRAW_ALL_METHODS_HTML;
+      }
+      if (noteEl) {
+        noteEl.classList.toggle('hidden', !outside);
+        noteEl.textContent = outside
+          ? 'International withdrawals use USD and Solana (SOL) only. The amount is converted to SOL with the live rate when you cash out.'
+          : '';
+      }
+      handleWithdrawMethodChange();
+    }
 
     function updateWithdrawSolHint() {
       const hint = document.getElementById('withdrawSolHint');
@@ -2825,7 +2869,8 @@
         return;
       }
       hint.classList.remove('hidden');
-      hint.textContent = 'Enter the amount in pesos. It is converted to SOL automatically when you cash out, and the SOL amount is shown after the payout.';
+      const unitName = appState.currency === 'USD' ? 'USD' : 'pesos';
+      hint.textContent = `Enter the amount in ${unitName}. It is converted to SOL automatically when you cash out, and the SOL amount is shown after the payout.`;
     }
 
     function handleWithdrawMethodChange() {
@@ -2836,13 +2881,14 @@
       const accountInput = document.getElementById('withdrawAccount');
       if (!methodEl || !input) return;
       const isSol = methodEl.value === SOL_METHOD;
-      if (unit) unit.textContent = 'PHP';
+      const isUsd = appState.currency === 'USD';
+      if (unit) unit.textContent = isUsd ? 'USD' : 'PHP';
       if (accountLabel) accountLabel.textContent = isSol ? 'SOL Wallet Address' : 'Account Number';
       if (accountInput) accountInput.placeholder = isSol ? 'e.g. 7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU' : 'e.g. 0917 555 0192';
       accountInput && accountInput.setAttribute('maxlength', isSol ? '44' : '40');
       input.step = '0.01';
-      input.min = '5';
-      input.placeholder = 'Minimum ₱5.00';
+      input.min = isUsd ? String(MIN_WITHDRAWAL_USD) : String(MIN_WITHDRAWAL_PHP);
+      input.placeholder = `Minimum ${minWithdrawalLabel()}`;
       updateWithdrawSolHint();
     }
 
@@ -3068,17 +3114,21 @@
         return;
       }
 
-      const amount = Number(document.getElementById('withdrawAmount').value);
+      const enteredAmount = Number(document.getElementById('withdrawAmount').value);
       const paymentMethod = document.getElementById('withdrawMethod').value;
       const accountNumber = document.getElementById('withdrawAccount').value.trim();
       const isSol = paymentMethod === SOL_METHOD;
+      // The amount on screen is in the player's currency (PHP or USD).
+      // The balance and the server always use pesos.
+      const amountPhp = appState.currency === 'USD' ? enteredAmount / PHP_TO_USD : enteredAmount;
+      const minLabel = minWithdrawalLabel();
 
       if (isSol) {
-        if (!Number.isFinite(amount) || amount < 5) {
-          showToast('Minimum withdrawal is ₱5.');
+        if (!Number.isFinite(amountPhp) || amountPhp < MIN_WITHDRAWAL_PHP) {
+          showToast(`Minimum withdrawal is ${minLabel}.`);
           return;
         }
-        if (amount > appState.balancePhp) {
+        if (amountPhp > appState.balancePhp) {
           showToast('Amount is more than your balance.');
           return;
         }
@@ -3087,11 +3137,11 @@
           return;
         }
       } else {
-        if (!Number.isFinite(amount) || amount < 5) {
-          showToast('Minimum withdrawal is ₱5.');
+        if (!Number.isFinite(amountPhp) || amountPhp < MIN_WITHDRAWAL_PHP) {
+          showToast(`Minimum withdrawal is ${minLabel}.`);
           return;
         }
-        if (amount > appState.balancePhp) {
+        if (amountPhp > appState.balancePhp) {
           showToast('Amount is more than your balance.');
           return;
         }
@@ -3112,10 +3162,10 @@
           // SOL is sent automatically. The server deducts the peso balance,
           // converts it to SOL, sends the SOL, and saves the signature.
           btn.textContent = 'Withdrawing SOL...';
-          data = await autoPayoutSolana(Math.round(amount * 100) / 100, accountNumber);
+          data = await autoPayoutSolana(Math.round(amountPhp * 100) / 100, accountNumber);
         } else {
           data = await withdrawRequest('request', {
-            amount: Math.round(amount * 100) / 100,
+            amount: Math.round(amountPhp * 100) / 100,
             paymentMethod,
             accountNumber
           });
@@ -3156,7 +3206,10 @@
         } else if (error.code === 'daily_limit_exceeded') {
           showToast('Daily SOL withdrawal limit reached. Try again tomorrow.');
         } else if (error.code === 'minimum_withdrawal') {
-          showToast('Minimum withdrawal is ₱5.');
+          showToast(`Minimum withdrawal is ${minWithdrawalLabel()}.`);
+        } else if (error.code === 'sol_only') {
+          showToast('Players outside the Philippines can withdraw with Solana (SOL) only.');
+          applyWithdrawCountryUi();
         } else if (error.code === 'payout_failed') {
           showToast('SOL payout failed. The amount went back to your balance.');
           refreshCloudBalance();
@@ -5131,10 +5184,53 @@
       requestAnimationFrame(mainLoop);
     }
 
+    // Country check for currency (USD outside the Philippines) and the
+    // Solana-only rule for international withdrawals. Uses a free IP lookup,
+    // then the device time zone if the lookup fails.
+    async function detectVisitorCountry() {
+      const withTimeout = (url) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4000);
+        return fetch(url, { signal: controller.signal, cache: 'no-store' })
+          .finally(() => clearTimeout(timer));
+      };
+      let country = '';
+      try {
+        const res = await withTimeout('https://ipwho.is/?fields=country_code,success');
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.success !== false && typeof data.country_code === 'string') {
+            country = data.country_code.toUpperCase();
+          }
+        }
+      } catch (error) {}
+      if (!country) {
+        try {
+          const res = await withTimeout('https://ipapi.co/country/');
+          if (res.ok) {
+            const text = (await res.text()).trim().toUpperCase();
+            if (/^[A-Z]{2}$/.test(text)) country = text;
+          }
+        } catch (error) {}
+      }
+      if (!country) {
+        const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || '').trim();
+        if (tz) country = tz === 'Asia/Manila' ? 'PH' : 'XX';
+      }
+      visitorCountry = country;
+      if (isOutsidePhilippines() && appState.currency !== 'USD') {
+        appState.currency = 'USD';
+        saveAppState(false);
+      }
+      applyWithdrawCountryUi();
+      renderAll();
+    }
+
     // Initialize UI and animation loop
     setAuthMode('login');
     saveAppState(false);
     renderAll();
+    detectVisitorCountry();
     firebaseAuth.onAuthStateChanged(async user => {
       authReady = true;
       activeFirebaseUser = user;
@@ -5145,6 +5241,7 @@
         telegramInviteShownForUid = '';
         referralState = { code: '', link: '', items: [] };
         appState = createDefaultState();
+        if (isOutsidePhilippines()) appState.currency = 'USD';
         stopNotifPolling();
         document.getElementById('emailVerificationPanel').classList.add('hidden');
         document.getElementById('authForm').classList.remove('hidden');
