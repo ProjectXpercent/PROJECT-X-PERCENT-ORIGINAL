@@ -486,7 +486,7 @@
   <main id="appRoot" class="portrait-shell">
 
     <!-- ==================== SPLASH SCREEN (welcome image + loading bar) ==================== -->
-    <section id="splashScreen" class="absolute inset-0 z-[70] flex flex-col items-end justify-center text-center px-6 overflow-hidden pb-16">
+    <section id="splashScreen" class="absolute inset-0 z-[70] flex flex-col items-center justify-center text-center px-6 overflow-hidden">
       <img id="splashImg" src="./Project%20Xpercent_%20Play%2C%20Earn%2C%20Grow.png" alt="Welcome" class="absolute inset-0 w-full h-full object-cover" />
       <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/30 to-black/20"></div>
       <div class="relative z-10 w-full max-w-[320px] mx-auto">
@@ -1336,32 +1336,24 @@
       function markLoaded() { loaded = true; setTarget(80); }
       if (document.readyState === 'complete') markLoaded();
       else window.addEventListener('load', markLoaded, { once: true });
-      // Finish only after minTime AND loaded
+      // Finish after minTime (10s), regardless of load speed
       function tryFinish() {
         if (finished) return;
-        const elapsed = performance.now() - startTime;
-        if (elapsed >= minTime && loaded) {
-          finished = true;
-          progress = 100;
-          if (bar) bar.style.width = '100%';
-          if (pct) pct.textContent = '100%';
-          setTimeout(() => {
-            splash.classList.add('hidden');
-            window.__splashDone = true;
-            const sl = document.getElementById('sessionLoading');
-            if (sl) sl.classList.remove('hidden');
-            // trigger deferred telegram invite if any
-            const u = window.__pendingTelegramInviteUser;
-            if (u) { window.__pendingTelegramInviteUser = null; try { maybeShowTelegramInvite(u); } catch (e) {} }
-            try { renderAll(); } catch (e) {}
-          }, 500);
-        } else {
-          setTimeout(tryFinish, 250);
-        }
+        finished = true;
+        progress = 100;
+        if (bar) bar.style.width = '100%';
+        if (pct) pct.textContent = '100%';
+        setTimeout(() => {
+          splash.classList.add('hidden');
+          window.__splashDone = true;
+          const sl = document.getElementById('sessionLoading');
+          if (sl) sl.classList.remove('hidden');
+          const u = window.__pendingTelegramInviteUser;
+          if (u) { window.__pendingTelegramInviteUser = null; try { maybeShowTelegramInvite(u); } catch (e) {} }
+          try { renderAll(); } catch (e) {}
+        }, 500);
       }
       setTimeout(tryFinish, minTime);
-      // Hard fallback
-      setTimeout(() => { loaded = true; setTarget(80); tryFinish(); }, minTime + 2000);
     }
 
     function initPerfumeBackground() {
