@@ -471,6 +471,7 @@
   </style>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#d4af37" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Project X%" />
@@ -2482,14 +2483,24 @@
       }
     }
 
-    async function installPxpApp() {
+    function installPxpApp() {
       const prompt = window.__pxpInstallPrompt;
       if (prompt) {
-        prompt.prompt();
-        try { await prompt.userChoice; } catch (e) {}
-        window.__pxpInstallPrompt = null;
-        const btn = document.getElementById('installAppBtn');
-        if (btn) btn.classList.add('hidden');
+        try {
+          prompt.prompt();
+          window.__pxpInstallPrompt = null;
+          prompt.userChoice.then((choice) => {
+            if (choice && choice.outcome === 'accepted') {
+              const btn = document.getElementById('installAppBtn');
+              if (btn) btn.classList.add('hidden');
+              showToast('Installing app...');
+            } else {
+              showToast('Install cancelled.');
+            }
+          }).catch(() => {});
+        } catch (e) {
+          showToast('Install not available. Use browser menu → Add to Home Screen.');
+        }
         return;
       }
       // iOS / browsers without beforeinstallprompt: show hint
