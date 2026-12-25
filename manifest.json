@@ -11,13 +11,13 @@
   "icons": [
     {
       "src": "Project%20Xpercent%20Luxury%20Fragrance%20Emblem.png",
-      "sizes": "192x192",
+      "sizes": "any",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
       "src": "Project%20Xpercent%20Luxury%20Fragrance%20Emblem.png",
-      "sizes": "512x512",
+      "sizes": "any",
       "type": "image/png",
       "purpose": "any maskable"
     }
