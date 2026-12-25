@@ -486,17 +486,14 @@
   <main id="appRoot" class="portrait-shell">
 
     <!-- ==================== SPLASH SCREEN (welcome image + loading bar) ==================== -->
-    <section id="splashScreen" class="absolute inset-0 z-[70] flex flex-col items-center justify-center text-center px-6 overflow-hidden">
-      <img id="splashImg" src="./Project%20Xpercent_%20Play%2C%20Earn%2C%20Grow.png" alt="Welcome" class="absolute inset-0 w-full h-full object-cover" />
-      <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/30 to-black/20"></div>
-      <div class="relative z-10 w-full max-w-[360px] mx-auto">
-        <p class="text-[11px] font-semibold uppercase tracking-[0.24em] text-champagne-300 drop-shadow-md">PROJECT X PERCENT</p>
-        <h1 class="font-editorial text-3xl font-bold text-white mt-1 drop-shadow-md">Play, Earn, Grow</h1>
-        <div class="mt-10 w-full">
-          <div class="h-4 w-full rounded-full bg-black/40 overflow-hidden border border-white/40 shadow-lg">
-            <div id="splashProgress" class="h-full w-0 bg-champagne-300 transition-[width] duration-200 ease-out rounded-full shadow"></div>
+    <section id="splashScreen" class="absolute inset-0 z-[70] flex flex-col items-center justify-center text-center px-6 overflow-hidden bg-black">
+      <div class="inline-block max-w-full">
+        <img id="splashImg" src="./Project%20Xpercent_%20Play%2C%20Earn%2C%20Grow.png" alt="Welcome" class="block max-h-[70vh] w-auto max-w-full object-contain mx-auto" />
+        <div class="mt-4 w-full">
+          <div class="h-4 w-full rounded-full bg-black/50 overflow-hidden border border-white/40 shadow-lg">
+            <div id="splashProgress" class="h-full w-0 bg-champagne-300 transition-[width] duration-200 ease-out rounded-full"></div>
           </div>
-          <p id="splashPercent" class="mt-3 text-sm text-white font-semibold drop-shadow-md">0%</p>
+          <p id="splashPercent" class="mt-3 text-sm text-white font-semibold">0%</p>
         </div>
       </div>
     </section>
@@ -1309,7 +1306,6 @@
       const startTime = performance.now();
       let target = 0;
       let progress = 0;
-      let loaded = false;
       let finished = false;
       function setTarget(v) { target = Math.max(target, Math.min(95, v)); }
       function update() {
@@ -1333,7 +1329,7 @@
         else img.addEventListener('load', () => setTarget(50), { once: true });
         img.addEventListener('error', () => setTarget(50), { once: true });
       }
-      function markLoaded() { loaded = true; setTarget(80); }
+      function markLoaded() { setTarget(80); }
       if (document.readyState === 'complete') markLoaded();
       else window.addEventListener('load', markLoaded, { once: true });
       // Finish after minTime (10s), regardless of load speed
