@@ -10,13 +10,13 @@
   "theme_color": "#d4af37",
   "icons": [
     {
-      "src": "Project%20Xpercent%20Luxury%20Fragrance%20Emblem.png",
+      "src": "icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "Project%20Xpercent%20Luxury%20Fragrance%20Emblem.png",
+      "src": "icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"

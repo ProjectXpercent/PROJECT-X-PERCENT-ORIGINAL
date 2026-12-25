@@ -1,10 +1,11 @@
-const CACHE_NAME = 'pxp-v2';
+const CACHE_NAME = 'pxp-v3';
 const ASSETS = [
   '/',
   '/index.html',
   '/admin.html',
   '/manifest.json',
-  '/Project%20Xpercent%20Luxury%20Fragrance%20Emblem.png'
+  '/icon-192.png',
+  '/icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {
