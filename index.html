@@ -1140,7 +1140,7 @@
               </button>
             </div>
             <input id="referralCodeInput" type="hidden" readonly />
-            <p class="text-[10px] text-slate-400 leading-relaxed">
+            <p id="referralBonusNote" class="text-[10px] text-slate-400 leading-relaxed">
               Earn ₱2.00 for every successful referral. A referral counts after your invited friend verifies their email.
             </p>
           </div>
@@ -2802,6 +2802,14 @@
       }
     }
 
+    function referralBonusText(bonus) {
+      const amount = Number(bonus) || REFERRAL_BONUS_PHP;
+      if (appState.currency === 'USD') {
+        return `$${(amount * PHP_TO_USD).toFixed(2)}`;
+      }
+      return `₱${amount.toFixed(2)}`;
+    }
+
     function renderReferralPanel() {
       const codeInput = document.getElementById('referralCodeInput');
       const linkInput = document.getElementById('referralLinkInput');
@@ -2810,8 +2818,13 @@
       codeInput.value = referralState.code || '';
       linkInput.value = referralState.link || '';
 
+      const note = document.getElementById('referralBonusNote');
+      if (note) {
+        note.textContent = `Earn ${referralBonusText(REFERRAL_BONUS_PHP)} for every successful referral. A referral counts after your invited friend verifies their email.`;
+      }
+
       if (!referralState.items.length) {
-        list.innerHTML = '<div class="py-3 text-slate-400">No referrals yet. Share your link to earn ₱2 per verified sign-up.</div>';
+        list.innerHTML = `<div class="py-3 text-slate-400">No referrals yet. Share your link to earn ${referralBonusText(REFERRAL_BONUS_PHP)} per verified sign-up.</div>`;
         return;
       }
 
@@ -2821,7 +2834,7 @@
         const ok = item.status === 'Success';
         const bonus = Number(item.bonus_php || REFERRAL_BONUS_PHP);
         const statusHtml = ok
-          ? `<span class="text-emerald-400 font-semibold">Active · +₱${escapeHtml(bonus)}</span>`
+          ? `<span class="text-emerald-400 font-semibold">Active · +${escapeHtml(referralBonusText(bonus))}</span>`
           : '<span class="text-slate-400">Invited</span>';
         return `<div class="py-2.5 flex items-center justify-between gap-2"><span class="text-slate-200 font-medium truncate">${escapeHtml(name)}</span>${statusHtml}</div>`;
       }).join('');
@@ -3347,6 +3360,7 @@
 
       document.getElementById('activeAccountLabel').textContent = `@${appState.currentUser || 'account'}`;
       document.getElementById('currencyBtn').textContent = appState.currency;
+      try { renderReferralPanel(); } catch (e) {}
 
       updateBalanceDisplays();
 
