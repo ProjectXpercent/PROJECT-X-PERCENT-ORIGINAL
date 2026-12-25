@@ -1328,7 +1328,7 @@
       const pct = document.getElementById('splashPercent');
       const img = document.getElementById('splashImg');
       window.__splashDone = false;
-      const minTime = 5000;
+      const minTime = 3000;
       const startTime = performance.now();
       let target = 0;
       let progress = 0;
@@ -1338,26 +1338,13 @@
         const elapsed = performance.now() - startTime;
         // smooth progress toward 100 over minTime, but not below target
         const timeBased = Math.min(100, (elapsed / minTime) * 100);
-        progress = Math.max(progress, Math.min(100, Math.max(target, timeBased)));
+        progress = Math.max(progress, timeBased);
         if (bar) bar.style.width = progress + '%';
         if (pct) pct.textContent = Math.round(progress) + '%';
         if (!finished) requestAnimationFrame(update);
       }
       requestAnimationFrame(update);
-      // Milestones (floors)
-      if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => setTarget(25), { once: true });
-      } else {
-        setTarget(25);
-      }
-      if (img) {
-        if (img.complete) setTarget(50);
-        else img.addEventListener('load', () => setTarget(50), { once: true });
-        img.addEventListener('error', () => setTarget(50), { once: true });
-      }
-      function markLoaded() { setTarget(80); }
-      if (document.readyState === 'complete') markLoaded();
-      else window.addEventListener('load', markLoaded, { once: true });
+      // Progress now follows real elapsed time (smooth, no stalls).
       // Finish after minTime (10s), regardless of load speed
       function tryFinish() {
         if (finished) return;
