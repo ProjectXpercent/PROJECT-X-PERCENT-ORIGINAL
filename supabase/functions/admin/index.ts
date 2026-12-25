@@ -9,6 +9,12 @@
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set by Supabase itself.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import {
+  Connection,
+  Keypair,
+  LAMPORTS_PER_SOL,
+  PublicKey,
+} from 'npm:@solana/web3.js@1.98.4';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -40,6 +46,59 @@ async function verifyFirebaseToken(idToken: string, apiKey: string) {
   const user = data?.users?.[0];
   if (!user || user.emailVerified !== true) return null;
   return user as { localId: string; email?: string };
+}
+
+const B58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+
+function decodeBase58(input: string): Uint8Array {
+  const bytes = [0];
+  for (const char of input) {
+    const value = B58_ALPHABET.indexOf(char);
+    if (value < 0) throw new Error('Invalid base58 character');
+    let carry = value;
+    for (let i = 0; i < bytes.length; i++) {
+      carry += bytes[i] * 58;
+      bytes[i] = carry & 0xff;
+      carry >>= 8;
+    }
+    while (carry > 0) {
+      bytes.push(carry & 0xff);
+      carry >>= 8;
+    }
+  }
+  for (let i = 0; i < input.length && input[i] === '1'; i++) bytes.push(0);
+  return Uint8Array.from(bytes.reverse());
+}
+
+function loadHotWallet(): Keypair | null {
+  const raw = (Deno.env.get('SOLANA_PRIVATE_KEY') || '').trim();
+  if (!raw) return null;
+  try {
+    let secret: Uint8Array;
+    if (raw.startsWith('[')) {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return null;
+      secret = Uint8Array.from(parsed);
+    } else {
+      secret = decodeBase58(raw);
+    }
+    if (secret.length === 64) return Keypair.fromSecretKey(secret);
+    if (secret.length === 32) return Keypair.fromSeed(secret);
+    return null;
+  } catch (_error) {
+    return null;
+  }
+}
+
+function rpcForNetwork(network: string | null | undefined): { network: string; rpcUrl: string } {
+  const raw = String(network || Deno.env.get('SOLANA_NETWORK') || 'devnet').trim().toLowerCase();
+  const isMainnet = raw === 'mainnet' || raw === 'mainnet-beta';
+  const net = isMainnet ? 'mainnet-beta' : 'devnet';
+  const custom = (Deno.env.get('SOLANA_RPC_URL') || '').trim();
+  const defaultUrl = net === 'mainnet-beta'
+    ? 'https://api.mainnet-beta.solana.com'
+    : 'https://api.devnet.solana.com';
+  return { network: net, rpcUrl: (!network && custom) ? custom : defaultUrl };
 }
 
 Deno.serve(async (req) => {
@@ -105,10 +164,29 @@ Deno.serve(async (req) => {
       return json({ error: 'withdrawals_failed', detail: withdrawalsRes.error.message }, 500);
     }
 
+    // Hot wallet balance (Solana). Safe to fail: never block the overview.
+    let hotWallet: { address: string; balanceSol: number; network: string } | null = null;
+    try {
+      const sender = loadHotWallet();
+      if (sender) {
+        const { network, rpcUrl } = rpcForNetwork(null);
+        const connection = new Connection(rpcUrl, 'confirmed');
+        const balanceLamports = await connection.getBalance(sender.publicKey, 'confirmed');
+        hotWallet = {
+          address: sender.publicKey.toBase58(),
+          balanceSol: balanceLamports / LAMPORTS_PER_SOL,
+          network,
+        };
+      }
+    } catch (error) {
+      console.error('Hot wallet balance check failed:', error);
+    }
+
     return json({
       users: usersRes.data ?? [],
       withdrawals: withdrawalsRes.data ?? [],
       announcements: announcementsRes.error ? [] : (announcementsRes.data ?? []),
+      hotWallet,
       serverTime: new Date().toISOString(),
     });
   }
