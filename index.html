@@ -687,6 +687,7 @@
             title="Install app"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events:none;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            <span style="pointer-events:none;">Install</span>
           </button>
           <button type="button" onclick="logoutUser()" class="btn-obsidian px-3 py-2 text-[11px] shrink-0">
             Sign Out
@@ -2483,21 +2484,22 @@
       }
     }
 
-    function installPxpApp() {
+    async function installPxpApp() {
       const prompt = window.__pxpInstallPrompt;
       if (prompt) {
         try {
+          // Must be called synchronously within the user gesture for Chrome to
+          // show the native install dialog automatically.
           prompt.prompt();
           window.__pxpInstallPrompt = null;
-          prompt.userChoice.then((choice) => {
-            if (choice && choice.outcome === 'accepted') {
-              const btn = document.getElementById('installAppBtn');
-              if (btn) btn.classList.add('hidden');
-              showToast('Installing app...');
-            } else {
-              showToast('Install cancelled.');
-            }
-          }).catch(() => {});
+          const choice = await prompt.userChoice;
+          if (choice && choice.outcome === 'accepted') {
+            const btn = document.getElementById('installAppBtn');
+            if (btn) btn.classList.add('hidden');
+            showToast('Installing app...');
+          } else {
+            showToast('Install cancelled.');
+          }
         } catch (e) {
           showToast('Install not available. Use browser menu → Add to Home Screen.');
         }
