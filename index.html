@@ -469,6 +469,12 @@
       .telegram-float { animation: none; }
     }
   </style>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#d4af37" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Project X%" />
+  <link rel="apple-touch-icon" href="Project%20Xpercent%20Luxury%20Fragrance%20Emblem.png" />
 </head>
 <body>
   <!-- Non-blocking toast banner for feedback -->
@@ -671,6 +677,16 @@
             </div>
           </div>
 
+          <button
+            id="installAppBtn"
+            type="button"
+            onclick="installPxpApp()"
+            class="btn-obsidian px-2.5 py-2 text-[11px] shrink-0 text-champagne-300"
+            aria-label="Install app"
+            title="Install app"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          </button>
           <button type="button" onclick="logoutUser()" class="btn-obsidian px-3 py-2 text-[11px] shrink-0">
             Sign Out
           </button>
@@ -2464,6 +2480,20 @@
       } catch (error) {
         showToast(authErrorMessage(error));
       }
+    }
+
+    async function installPxpApp() {
+      const prompt = window.__pxpInstallPrompt;
+      if (prompt) {
+        prompt.prompt();
+        try { await prompt.userChoice; } catch (e) {}
+        window.__pxpInstallPrompt = null;
+        const btn = document.getElementById('installAppBtn');
+        if (btn) btn.classList.add('hidden');
+        return;
+      }
+      // iOS / browsers without beforeinstallprompt: show hint
+      showToast('Open browser menu and choose "Add to Home Screen" to install.');
     }
 
     async function logoutUser() {
@@ -5300,6 +5330,27 @@
     syncFlappyCanvasSize();
     syncPianoCanvasSize();
     requestAnimationFrame(mainLoop);
+  </script>
+  <script>
+    // PWA: register service worker
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      });
+    }
+    // PWA: capture install prompt for the header button
+    window.__pxpInstallPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      window.__pxpInstallPrompt = e;
+      const btn = document.getElementById('installAppBtn');
+      if (btn) btn.classList.remove('hidden');
+    });
+    window.addEventListener('appinstalled', () => {
+      window.__pxpInstallPrompt = null;
+      const btn = document.getElementById('installAppBtn');
+      if (btn) btn.classList.add('hidden');
+    });
   </script>
 </body>
 </html>
