@@ -478,6 +478,29 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Project X%" />
   <link rel="apple-touch-icon" href="icon-192.png" />
+  <meta name="robots" content="index, follow" />
+  <style>
+    body { -webkit-user-select: none; user-select: none; }
+    input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
+  </style>
+  <script>
+    (function () {
+      try {
+        var h = location.hostname;
+        var allowed = h === 'projectxpercent.online' || h === 'localhost' || h === '127.0.0.1' || h === '' || /style\.dev$/.test(h) || /preview/i.test(h);
+        if (!allowed) { location.replace('https://projectxpercent.online'); return; }
+      } catch (e) {}
+      try { if (window.top !== window.self) { window.top.location = window.self.location; } } catch (e) {}
+      document.addEventListener('contextmenu', function (e) { e.preventDefault(); }, true);
+      document.addEventListener('dragstart', function (e) { e.preventDefault(); }, true);
+      document.addEventListener('keydown', function (e) {
+        var k = (e.key || '').toLowerCase();
+        if (e.key === 'F12') { e.preventDefault(); return; }
+        if ((e.ctrlKey || e.metaKey) && (k === 'u' || k === 's' || k === 'p')) { e.preventDefault(); return; }
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && (k === 'i' || k === 'j' || k === 'c')) { e.preventDefault(); return; }
+      }, true);
+    })();
+  </script>
 </head>
 <body>
   <!-- Non-blocking toast banner for feedback -->

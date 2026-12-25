@@ -1,4 +1,6 @@
 User-agent: *
+Disallow: /admin.html
+Disallow: /supabase/
 Allow: /
 
 Sitemap: https://projectxpercent.online/sitemap.xml
