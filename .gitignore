@@ -15,3 +15,7 @@ hot-wallet.json
 admin-login-gate.png
 SUPABASE_ACCESS_TOKEN/
 Secrets/
+
+# Never commit private keys
+SOLANA_PRIVATE_KEY
+.env.local
