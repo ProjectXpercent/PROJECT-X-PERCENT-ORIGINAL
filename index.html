@@ -157,9 +157,11 @@
 
     .portrait-shell.has-perfume-photo {
       background-image:
-        linear-gradient(180deg, rgba(11, 13, 16, 0.89) 0%, rgba(11, 13, 16, 0.77) 48%, rgba(11, 13, 16, 0.96) 100%),
-        radial-gradient(circle at 50% 0%, rgba(212, 175, 55, 0.14), transparent 58%),
+        linear-gradient(180deg, rgba(11, 13, 16, 0.55) 0%, rgba(11, 13, 16, 0.45) 48%, rgba(11, 13, 16, 0.70) 100%),
         var(--perfume-bg-url);
+      background-size: cover, cover;
+      background-position: center center, center center;
+      background-repeat: no-repeat;
     }
 
     .portrait-shell.game-mode {
@@ -1259,7 +1261,7 @@
     // =========================================================================
     // 1. PERFUME BACKGROUND IMAGE WITH OBSIDIAN OVERLAY & FALLBACK
     // =========================================================================
-    const PERFUME_BG_URL = 'https://images.unsplash.com/photo-1541643600914-78b084683601?auto=format&fit=crop&w=900&q=80';
+    const PERFUME_BG_URL = './Project%20Xpercent_%20Play%2C%20Earn%2C%20Grow.png';
     const firebaseConfig = {
       apiKey: "AIzaSyBeu3Ggwqu5IAPz8alXl-NR3ohmVk-ABQA",
       authDomain: "joemer-ba80f.firebaseapp.com",
