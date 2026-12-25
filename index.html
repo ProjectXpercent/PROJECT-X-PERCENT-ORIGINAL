@@ -510,7 +510,7 @@
 
     <!-- ==================== SPLASH SCREEN (welcome image + loading bar) ==================== -->
     <section id="splashScreen" class="absolute inset-0 z-[70] flex flex-col items-center justify-center text-center px-6 overflow-hidden">
-      <img id="splashImg" src="./Project%20Xpercent_%20Play%2C%20Earn%2C%20Grow.png" alt="Welcome" class="absolute inset-0 w-full h-full object-cover" />
+      <img id="splashImg" src="./Project%20Xpercent_%20Play%2C%20Earn%2C%20Grow.png?v=16" alt="Welcome" class="absolute inset-0 w-full h-full object-cover" />
       <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/30 to-black/20"></div>
       <div class="relative z-10 w-full max-w-[360px] mx-auto">
         <p class="text-[11px] font-semibold uppercase tracking-[0.24em] text-champagne-300 drop-shadow-md">PROJECT X PERCENT</p>
@@ -1300,7 +1300,7 @@
     // =========================================================================
     // 1. PERFUME BACKGROUND IMAGE WITH OBSIDIAN OVERLAY & FALLBACK
     // =========================================================================
-    const PERFUME_BG_URL = './Project%20Xpercent_%20Play%2C%20Earn%2C%20Grow.png';
+    const PERFUME_BG_URL = './Project%20Xpercent_%20Play%2C%20Earn%2C%20Grow.png?v=16';
     const firebaseConfig = {
       apiKey: "AIzaSyBeu3Ggwqu5IAPz8alXl-NR3ohmVk-ABQA",
       authDomain: "joemer-ba80f.firebaseapp.com",
@@ -5451,7 +5451,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=16').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
