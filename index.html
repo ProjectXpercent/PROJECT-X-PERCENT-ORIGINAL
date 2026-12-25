@@ -486,17 +486,17 @@
   <main id="appRoot" class="portrait-shell">
 
     <!-- ==================== SPLASH SCREEN (welcome image + loading bar) ==================== -->
-    <section id="splashScreen" class="absolute inset-0 z-50 flex flex-col items-center justify-center text-center px-6 overflow-hidden">
-      <img src="./Project%20Xpercent_%20Play%2C%20Earn%2C%20Grow.png" alt="Welcome" class="absolute inset-0 w-full h-full object-cover" />
-      <div class="absolute inset-0 bg-black/45"></div>
-      <div class="relative z-10 w-full max-w-[300px]">
-        <p class="text-[10px] font-semibold uppercase tracking-[0.24em] text-champagne-300">PROJECT X PERCENT</p>
-        <h1 class="font-editorial text-2xl font-bold text-white mt-1">Play, Earn, Grow</h1>
-        <div class="mt-6 w-full">
-          <div class="h-2 w-full rounded-full bg-white/25 overflow-hidden border border-white/20">
-            <div id="splashProgress" class="h-full w-0 bg-champagne-300 transition-[width] duration-100 ease-linear"></div>
+    <section id="splashScreen" class="absolute inset-0 z-50 flex flex-col items-end justify-center text-center px-6 overflow-hidden pb-16">
+      <img id="splashImg" src="./Project%20Xpercent_%20Play%2C%20Earn%2C%20Grow.png" alt="Welcome" class="absolute inset-0 w-full h-full object-cover" />
+      <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/30 to-black/20"></div>
+      <div class="relative z-10 w-full max-w-[320px] mx-auto">
+        <p class="text-[10px] font-semibold uppercase tracking-[0.24em] text-champagne-300 drop-shadow">PROJECT X PERCENT</p>
+        <h1 class="font-editorial text-2xl font-bold text-white mt-1 drop-shadow">Play, Earn, Grow</h1>
+        <div class="mt-8 w-full">
+          <div class="h-2.5 w-full rounded-full bg-white/20 overflow-hidden border border-white/30 backdrop-blur-sm">
+            <div id="splashProgress" class="h-full w-0 bg-champagne-300 transition-[width] duration-200 ease-out rounded-full"></div>
           </div>
-          <p id="splashPercent" class="mt-2 text-xs text-slate-200 font-semibold">0%</p>
+          <p id="splashPercent" class="mt-2 text-xs text-white/90 font-semibold drop-shadow">0%</p>
         </div>
       </div>
     </section>
@@ -1303,24 +1303,47 @@
       if (!splash) return;
       const bar = document.getElementById('splashProgress');
       const pct = document.getElementById('splashPercent');
-      const total = 2600;
-      const start = performance.now();
-      function step(now) {
-        const elapsed = now - start;
-        const p = Math.min(100, Math.round((elapsed / total) * 100));
-        if (bar) bar.style.width = p + '%';
-        if (pct) pct.textContent = p + '%';
-        if (p < 100) {
-          requestAnimationFrame(step);
-        } else {
-          setTimeout(() => {
-            splash.classList.add('hidden');
-            const sl = document.getElementById('sessionLoading');
-            if (sl) sl.classList.remove('hidden');
-          }, 350);
-        }
+      const img = document.getElementById('splashImg');
+      let progress = 0;
+      let finished = false;
+      const minTime = 1800;
+      const startTime = performance.now();
+      function setProgress(v) {
+        progress = Math.max(progress, Math.min(100, v));
+        if (bar) bar.style.width = progress + '%';
+        if (pct) pct.textContent = progress + '%';
       }
-      requestAnimationFrame(step);
+      function finish() {
+        if (finished) return;
+        finished = true;
+        setProgress(100);
+        const elapsed = performance.now() - startTime;
+        const wait = Math.max(0, minTime - elapsed);
+        setTimeout(() => {
+          splash.classList.add('hidden');
+          const sl = document.getElementById('sessionLoading');
+          if (sl) sl.classList.remove('hidden');
+        }, wait + 400);
+      }
+      // Milestones tied to real loading
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => setProgress(25), { once: true });
+      } else {
+        setProgress(25);
+      }
+      if (img) {
+        if (img.complete) setProgress(55);
+        else img.addEventListener('load', () => setProgress(55), { once: true });
+        img.addEventListener('error', () => setProgress(55), { once: true });
+      }
+      if (document.readyState === 'complete') {
+        // still wait a bit for network; advance to 80 then finish
+        setTimeout(() => { setProgress(80); setTimeout(finish, 300); }, 200);
+      } else {
+        window.addEventListener('load', () => { setProgress(80); setTimeout(finish, 300); }, { once: true });
+      }
+      // Fallback in case load never fires
+      setTimeout(() => { setProgress(80); finish(); }, 8000);
     }
 
     function initPerfumeBackground() {
