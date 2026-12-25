@@ -486,7 +486,7 @@
   <main id="appRoot" class="portrait-shell">
 
     <!-- ==================== SPLASH SCREEN (welcome image + loading bar) ==================== -->
-    <section id="splashScreen" class="absolute inset-0 z-50 flex flex-col items-end justify-center text-center px-6 overflow-hidden pb-16">
+    <section id="splashScreen" class="absolute inset-0 z-[70] flex flex-col items-end justify-center text-center px-6 overflow-hidden pb-16">
       <img id="splashImg" src="./Project%20Xpercent_%20Play%2C%20Earn%2C%20Grow.png" alt="Welcome" class="absolute inset-0 w-full h-full object-cover" />
       <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/30 to-black/20"></div>
       <div class="relative z-10 w-full max-w-[320px] mx-auto">
@@ -1304,46 +1304,64 @@
       const bar = document.getElementById('splashProgress');
       const pct = document.getElementById('splashPercent');
       const img = document.getElementById('splashImg');
-      let progress = 0;
-      let finished = false;
-      const minTime = 1800;
+      window.__splashDone = false;
+      const minTime = 10000;
       const startTime = performance.now();
-      function setProgress(v) {
-        progress = Math.max(progress, Math.min(100, v));
-        if (bar) bar.style.width = progress + '%';
-        if (pct) pct.textContent = progress + '%';
-      }
-      function finish() {
-        if (finished) return;
-        finished = true;
-        setProgress(100);
+      let target = 0;
+      let progress = 0;
+      let loaded = false;
+      let finished = false;
+      function setTarget(v) { target = Math.max(target, Math.min(95, v)); }
+      function update() {
         const elapsed = performance.now() - startTime;
-        const wait = Math.max(0, minTime - elapsed);
-        setTimeout(() => {
-          splash.classList.add('hidden');
-          const sl = document.getElementById('sessionLoading');
-          if (sl) sl.classList.remove('hidden');
-        }, wait + 400);
+        // smooth progress toward 100 over minTime, but not below target
+        const timeBased = Math.min(100, (elapsed / minTime) * 100);
+        progress = Math.max(progress, Math.min(100, Math.max(target, timeBased)));
+        if (bar) bar.style.width = progress + '%';
+        if (pct) pct.textContent = Math.round(progress) + '%';
+        if (!finished) requestAnimationFrame(update);
       }
-      // Milestones tied to real loading
+      requestAnimationFrame(update);
+      // Milestones (floors)
       if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => setProgress(25), { once: true });
+        document.addEventListener('DOMContentLoaded', () => setTarget(25), { once: true });
       } else {
-        setProgress(25);
+        setTarget(25);
       }
       if (img) {
-        if (img.complete) setProgress(55);
-        else img.addEventListener('load', () => setProgress(55), { once: true });
-        img.addEventListener('error', () => setProgress(55), { once: true });
+        if (img.complete) setTarget(50);
+        else img.addEventListener('load', () => setTarget(50), { once: true });
+        img.addEventListener('error', () => setTarget(50), { once: true });
       }
-      if (document.readyState === 'complete') {
-        // still wait a bit for network; advance to 80 then finish
-        setTimeout(() => { setProgress(80); setTimeout(finish, 300); }, 200);
-      } else {
-        window.addEventListener('load', () => { setProgress(80); setTimeout(finish, 300); }, { once: true });
+      function markLoaded() { loaded = true; setTarget(80); }
+      if (document.readyState === 'complete') markLoaded();
+      else window.addEventListener('load', markLoaded, { once: true });
+      // Finish only after minTime AND loaded
+      function tryFinish() {
+        if (finished) return;
+        const elapsed = performance.now() - startTime;
+        if (elapsed >= minTime && loaded) {
+          finished = true;
+          progress = 100;
+          if (bar) bar.style.width = '100%';
+          if (pct) pct.textContent = '100%';
+          setTimeout(() => {
+            splash.classList.add('hidden');
+            window.__splashDone = true;
+            const sl = document.getElementById('sessionLoading');
+            if (sl) sl.classList.remove('hidden');
+            // trigger deferred telegram invite if any
+            const u = window.__pendingTelegramInviteUser;
+            if (u) { window.__pendingTelegramInviteUser = null; try { maybeShowTelegramInvite(u); } catch (e) {} }
+            try { renderAll(); } catch (e) {}
+          }, 500);
+        } else {
+          setTimeout(tryFinish, 250);
+        }
       }
-      // Fallback in case load never fires
-      setTimeout(() => { setProgress(80); finish(); }, 8000);
+      setTimeout(tryFinish, minTime);
+      // Hard fallback
+      setTimeout(() => { loaded = true; setTarget(80); tryFinish(); }, minTime + 2000);
     }
 
     function initPerfumeBackground() {
@@ -1890,6 +1908,7 @@
     function maybeShowTelegramInvite(user) {
       const uid = user && user.uid;
       if (!uid || telegramInviteShownForUid === uid) return;
+      if (!window.__splashDone) { window.__pendingTelegramInviteUser = user; return; }
       const modal = document.getElementById('telegramInviteModal');
       if (!modal) return;
       telegramInviteShownForUid = uid;
