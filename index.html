@@ -711,9 +711,12 @@
             Refresh
           </button>
         </div>
-        <div id="withdrawalHistoryList" class="space-y-1.5 text-[11px]">
+        <div id="withdrawalHistoryList" class="space-y-1.5 text-[11px] max-h-80 overflow-y-auto pr-1">
           <p class="text-slate-500">Loading...</p>
         </div>
+        <button type="button" id="withdrawalToggleBtn" onclick="toggleWithdrawalHistory()" class="hidden w-full btn-obsidian py-1.5 text-[11px]">
+          Show all
+        </button>
       </section>
 
       <!-- Single 2x2 Navigation Grid -->
@@ -2870,24 +2873,56 @@
       }).join('');
     }
 
+    // The dashboard card shows only the latest few requests so a long history
+    // does not take over the screen. The modal shows the full list in a scroll box.
+    const WITHDRAW_HISTORY_PREVIEW = 3;
+    let withdrawalHistoryExpanded = false;
+    let lastWithdrawalRows = [];
+
+    function toggleWithdrawalHistory() {
+      withdrawalHistoryExpanded = !withdrawalHistoryExpanded;
+      renderWithdrawalLists(lastWithdrawalRows);
+    }
+
+    function renderWithdrawalLists(rows, errorText) {
+      const dashEl = document.getElementById('withdrawalHistoryList');
+      const modalEl = document.getElementById('myWithdrawalsList');
+      const toggleBtn = document.getElementById('withdrawalToggleBtn');
+      const emptyHtml = `<p class="text-slate-500">${errorText || 'No withdrawal requests yet.'}</p>`;
+      if (dashEl) {
+        if (!rows.length) {
+          dashEl.innerHTML = emptyHtml;
+        } else {
+          const shown = withdrawalHistoryExpanded ? rows : rows.slice(0, WITHDRAW_HISTORY_PREVIEW);
+          dashEl.innerHTML = withdrawalRowsHtml(shown);
+        }
+      }
+      if (modalEl) modalEl.innerHTML = rows.length ? withdrawalRowsHtml(rows) : emptyHtml;
+      if (toggleBtn) {
+        if (rows.length > WITHDRAW_HISTORY_PREVIEW) {
+          toggleBtn.classList.remove('hidden');
+          toggleBtn.textContent = withdrawalHistoryExpanded
+            ? 'Show less'
+            : `Show all (${rows.length})`;
+        } else {
+          toggleBtn.classList.add('hidden');
+        }
+      }
+    }
+
     // Shows the player's own withdrawal requests, newest first, in the dashboard
     // card and in the withdraw modal.
     async function loadMyWithdrawals() {
-      const lists = [
-        document.getElementById('withdrawalHistoryList'),
-        document.getElementById('myWithdrawalsList')
-      ].filter(Boolean);
-      if (!lists.length || !activeFirebaseUser) return;
+      if (!activeFirebaseUser) return;
+      if (!document.getElementById('withdrawalHistoryList') && !document.getElementById('myWithdrawalsList')) return;
       try {
         const data = await withdrawRequest('mine');
         const rows = data && Array.isArray(data.withdrawals) ? data.withdrawals : [];
-        const html = rows.length
-          ? withdrawalRowsHtml(rows)
-          : '<p class="text-slate-500">No withdrawal requests yet.</p>';
-        lists.forEach(el => { el.innerHTML = html; });
+        lastWithdrawalRows = rows;
+        renderWithdrawalLists(rows);
       } catch (error) {
-        const html = '<p class="text-slate-500">Could not load your withdrawals.</p>';
-        lists.forEach(el => { el.innerHTML = html; });
+        lastWithdrawalRows = [];
+        renderWithdrawalLists([], 'Could not load your withdrawals.');
       }
     }
 
