@@ -466,41 +466,192 @@
       aspect-ratio: 4 / 3;
     }
 
-    /* Floating Telegram button on the dashboard, kept inside the phone shell */
-    .portrait-shell:not(.game-mode) #dashboardPage {
-      padding-bottom: 76px;
+    /* Floating chat + Telegram buttons, side by side inside the phone shell */
+    .portrait-shell:not(.game-mode) #dashboardPage,
+    .portrait-shell:not(.game-mode) #loginPage {
+      padding-bottom: 86px;
     }
 
-    .telegram-float {
+    .float-actions {
       position: fixed;
       right: max(16px, calc((100vw - 430px) / 2 + 14px));
       bottom: 22px;
       z-index: 45;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .float-btn {
       width: 52px;
       height: 52px;
       border-radius: 999px;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: linear-gradient(135deg, #37BBFE 0%, #1E96D6 100%);
       border: 2px solid rgba(246, 231, 198, 0.75);
+      transition: box-shadow 0.2s ease, filter 0.2s ease, transform 0.2s ease;
+    }
+
+    .float-btn.hidden { display: none; }
+
+    .float-btn:hover { filter: brightness(1.08); }
+    .float-btn:active { transform: scale(0.94); }
+
+    .telegram-float {
+      background: linear-gradient(135deg, #37BBFE 0%, #1E96D6 100%);
       box-shadow: 0 10px 22px rgba(0, 0, 0, 0.55), 0 0 16px rgba(55, 187, 254, 0.4);
       animation: telegramFloat 2.8s ease-in-out infinite;
-      transition: box-shadow 0.2s ease, filter 0.2s ease;
     }
 
     .telegram-float:hover {
-      filter: brightness(1.08);
       box-shadow: 0 12px 26px rgba(0, 0, 0, 0.6), 0 0 22px rgba(55, 187, 254, 0.6);
     }
+
+    .chat-float {
+      background: radial-gradient(circle at 32% 26%, #3a2f1a 0%, #15110a 72%);
+      border-color: rgba(232, 207, 160, 0.85);
+      color: #E8CFA0;
+      box-shadow: 0 10px 22px rgba(0, 0, 0, 0.55), 0 0 16px rgba(212, 175, 55, 0.38);
+      animation: chatFloat 2.8s ease-in-out infinite;
+      animation-delay: 0.4s;
+    }
+
+    .chat-float:hover {
+      box-shadow: 0 12px 26px rgba(0, 0, 0, 0.6), 0 0 22px rgba(232, 207, 160, 0.55);
+    }
+
+    .chat-float.open { animation: none; }
 
     @keyframes telegramFloat {
       0%, 100% { transform: translateY(0) rotate(-3deg); }
       50% { transform: translateY(-7px) rotate(3deg); }
     }
 
+    @keyframes chatFloat {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-6px); }
+    }
+
     @media (prefers-reduced-motion: reduce) {
-      .telegram-float { animation: none; }
+      .telegram-float, .chat-float { animation: none; }
+    }
+
+    /* Assistant chat panel, anchored above the floating buttons */
+    .chat-panel {
+      position: fixed;
+      right: max(12px, calc((100vw - 430px) / 2 + 12px));
+      bottom: 88px;
+      z-index: 46;
+      width: min(360px, calc(100vw - 24px));
+      max-height: min(480px, calc(100dvh - 116px));
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border-radius: 18px;
+      border: 1px solid rgba(232, 207, 160, 0.55);
+      background: linear-gradient(180deg, #14110c 0%, #0b0c10 100%);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65), 0 0 22px rgba(212, 175, 55, 0.18);
+    }
+
+    .chat-panel.hidden { display: none; }
+
+    .chat-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 12px;
+      border-bottom: 1px solid rgba(232, 207, 160, 0.18);
+      background: rgba(212, 175, 55, 0.08);
+    }
+
+    .chat-body {
+      flex: 1;
+      min-height: 150px;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overscroll-behavior: contain;
+    }
+
+    .chat-msg {
+      max-width: 86%;
+      padding: 8px 11px;
+      border-radius: 14px;
+      font-size: 12px;
+      line-height: 1.5;
+      white-space: pre-line;
+      word-break: break-word;
+    }
+
+    .chat-msg.bot {
+      align-self: flex-start;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(232, 207, 160, 0.2);
+      color: #e7e3da;
+      border-bottom-left-radius: 4px;
+    }
+
+    .chat-msg.user {
+      align-self: flex-end;
+      background: linear-gradient(135deg, #e8cfa0 0%, #b8913c 100%);
+      color: #120f08;
+      border-bottom-right-radius: 4px;
+      font-weight: 600;
+    }
+
+    .chat-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 0 12px 10px;
+    }
+
+    .chat-chip {
+      font-size: 10.5px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(232, 207, 160, 0.35);
+      color: #E8CFA0;
+      background: rgba(212, 175, 55, 0.08);
+    }
+
+    .chat-chip:hover { background: rgba(212, 175, 55, 0.18); }
+
+    .chat-input-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px 12px;
+      border-top: 1px solid rgba(232, 207, 160, 0.15);
+    }
+
+    .chat-input-row input {
+      flex: 1;
+      min-width: 0;
+      border-radius: 999px;
+      background: #08090c;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 9px 12px;
+      color: #fff;
+      font-size: 12px;
+      outline: none;
+    }
+
+    .chat-input-row input:focus { border-color: rgba(232, 207, 160, 0.6); }
+
+    .chat-send {
+      width: 38px;
+      height: 38px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #e8cfa0 0%, #b8913c 100%);
+      color: #120f08;
+      flex-shrink: 0;
     }
   </style>
   <link rel="manifest" href="manifest.json" />
@@ -1212,14 +1363,56 @@
     </section>
   </main>
 
-  <!-- Floating Telegram group button (dashboard) -->
-  <a id="telegramFloatBtn" href="https://t.me/+tGv_Y6HRuz1iMTU1" target="_blank" rel="noopener noreferrer"
-    aria-label="Join our Telegram group" title="Join our Telegram group"
-    class="telegram-float hidden">
-    <svg viewBox="0 0 24 24" class="w-7 h-7" fill="#FFFFFF" aria-hidden="true">
-      <path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z" />
-    </svg>
-  </a>
+  <!-- Floating chat + Telegram buttons, side by side -->
+  <div class="float-actions">
+    <button type="button" id="chatFloatBtn" onclick="toggleChatPanel()"
+      aria-label="Chat with us" title="Chat with us" aria-expanded="false"
+      class="float-btn chat-float">
+      <svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+      </svg>
+    </button>
+    <a id="telegramFloatBtn" href="https://t.me/+tGv_Y6HRuz1iMTU1" target="_blank" rel="noopener noreferrer"
+      aria-label="Join our Telegram group" title="Join our Telegram group"
+      class="float-btn telegram-float hidden">
+      <svg viewBox="0 0 24 24" class="w-7 h-7" fill="#FFFFFF" aria-hidden="true">
+        <path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z" />
+      </svg>
+    </a>
+  </div>
+
+  <!-- ==================== ASSISTANT CHAT PANEL ==================== -->
+  <div id="chatPanel" class="chat-panel hidden" role="dialog" aria-label="Xpercent Assistant">
+    <div class="chat-head">
+      <div class="w-9 h-9 rounded-full flex items-center justify-center shrink-0" style="background: radial-gradient(circle at 32% 26%, #3a2f1a 0%, #15110a 72%); border: 1px solid rgba(232, 207, 160, 0.6); color: #E8CFA0;">
+        <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4L12 3z" />
+          <path d="M18.5 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z" />
+        </svg>
+      </div>
+      <div class="flex-1 min-w-0">
+        <p class="text-sm font-semibold text-champagne-300 leading-tight">Xpercent Assistant</p>
+        <p class="text-[10px] text-emerald-300/90">Online · Instant answers</p>
+      </div>
+      <button type="button" onclick="closeChatPanel()" aria-label="Close chat" class="btn-obsidian px-2.5 py-1 text-xs">✕</button>
+    </div>
+    <div id="chatBody" class="chat-body" aria-live="polite"></div>
+    <div class="chat-chips">
+      <button type="button" class="chat-chip" onclick="askChatChip('Paano kumita?')">Paano kumita?</button>
+      <button type="button" class="chat-chip" onclick="askChatChip('Paano mag-withdraw?')">Paano mag-withdraw?</button>
+      <button type="button" class="chat-chip" onclick="askChatChip('Referral')">Referral</button>
+      <button type="button" class="chat-chip" onclick="askChatChip('Install app')">Install app</button>
+    </div>
+    <form onsubmit="sendChatMessage(event)" class="chat-input-row">
+      <input id="chatInput" type="text" maxlength="300" autocomplete="off" placeholder="Type your question..." aria-label="Type your question" />
+      <button type="submit" class="chat-send" aria-label="Send message">
+        <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M22 2L11 13" />
+          <path d="M22 2l-7 20-4-9-9-4 20-7z" />
+        </svg>
+      </button>
+    </form>
+  </div>
 
   <!-- ==================== TELEGRAM INVITE MODAL ==================== -->
   <div id="telegramInviteModal" class="fixed inset-0 z-[60] hidden bg-black/80 flex items-center justify-center p-4">
@@ -1952,6 +2145,147 @@
       const modal = document.getElementById('telegramInviteModal');
       if (modal) modal.classList.add('hidden');
     }
+
+    // ==================== FLOATING CHAT ASSISTANT ====================
+    const CHAT_TOPICS = [
+      {
+        match: /\b(owner|may ari|may-ari|sino ang (may|may-ari)|who owns|private key|seed phrase|personal (info|details)|password ng|admin details|hot wallet address)\b/i,
+        tl: 'Hindi ko puwedeng ibigay ang personal na detalye ng owner o admin. Kung may tanong ka tungkol sa account mo, pindutin ang Telegram button sa tabi para makausap ang support. Huwag ipasa ang password o private key mo kaninuman.',
+        en: 'I cannot share personal details about the owner or admin. For account concerns, tap the Telegram button beside me to reach support. Never share your password or private key with anyone.'
+      },
+      {
+        match: /\b(telegram|support|human|agent|contact|talk to|speak to|tulong|reklamo|complaint)\b/i,
+        tl: 'Pindutin ang Telegram button sa tabi ng chat button para sumali sa aming group at makipag-usap sa support.',
+        en: 'Tap the Telegram button beside the chat button to join our group and talk to support.'
+      },
+      {
+        match: /\b(status|pending|processing|completed|failed|rejected|refund|refunded|wala pa|hindi pa (dumating|pumasok)|not (yet )?received|where is my (withdrawal|money)|saan na)\b/i,
+        tl: 'Buksan ang Withdraw at tingnan ang My Requests para sa status.\nPending = naghihintay pa.\nProcessing = ipinapadala na.\nCompleted = natanggap na.\nFailed o Rejected = hindi natuloy, at ibinabalik ang halaga sa balance mo.',
+        en: 'Open Withdraw and check My Requests for the status.\nPending = still waiting.\nProcessing = being sent.\nCompleted = already sent.\nFailed or Rejected = did not push through, and the amount goes back to your balance.'
+      },
+      {
+        match: /\b(withdraw|withdaw|widraw|cash ?out|payout|gcash|maya|bank transfer|solana|minimum|magkano ang|encash)\b/i,
+        tl: 'Buksan ang Withdraw sa balance bar.\nPilipinas: minimum ₱5.00. Puwede ang GCash, Maya, Bank Transfer, o Solana (SOL).\nLabas ng Pilipinas: USD ang ipinapasok, minimum $0.09, at Solana (SOL) lang.\nAng halagang ₱150 pataas ay dumadaan muna sa admin review. Ang mas maliit ay awtomatiko.',
+        en: 'Open Withdraw from the balance bar.\nPhilippines: minimum ₱5.00. You can use GCash, Maya, Bank Transfer, or Solana (SOL).\nOutside the Philippines: enter USD, minimum $0.09, and Solana (SOL) only.\nRequests worth ₱150 or more go through admin review first. Smaller ones are automatic.'
+      },
+      {
+        match: /\b(referral|refer|refrel|invite|invitation|imbita|imbitasyon)\b/i,
+        tl: 'Buksan ang Referrals tab at ibahagi ang referral link mo. Makakakuha ka ng ₱2.00 (o katumbas na USD) kapag nag-sign up at nag-verify ng email ang inimbitahan mo.',
+        en: 'Open the Referrals tab and share your referral link. You earn ₱2.00 (or its USD equivalent) when your invitee signs up and verifies their email.'
+      },
+      {
+        match: /\b(install|pwa|home screen|android|iphone|ios|download|apk)\b/i,
+        tl: 'Buksan ang menu ng browser (⋮ o Share) at piliin ang "Install app" o "Add to Home Screen". Puwede na itong gamitin na parang app.',
+        en: 'Open your browser menu (⋮ or Share) and choose "Install app" or "Add to Home Screen". You can then use it like a regular app.'
+      },
+      {
+        match: /\b(game|games|laro|maglaro|flappy|piano|tiles|score|high score|laruin)\b/i,
+        tl: 'May dalawang laro: Flappy Bird at Piano Tiles. Buksan ang Game tab, pumili ng laro, at maglaro para makakuha ng points.',
+        en: 'There are two games: Flappy Bird and Piano Tiles. Open the Game tab, pick a game, and play to earn points.'
+      },
+      {
+        match: /\b(sign ?up|signup|register|mag register|mag-sign|login|log in|account|email|verify|verification|password|forgot|google)\b/i,
+        tl: 'Puwede kang mag-sign up gamit ang email o Google. Kung email ang gamit mo, pindutin ang verification link na ipinadala bago mag-login. Kung hindi ka makapasok, pindutin ang Telegram button para sa tulong.',
+        en: 'You can sign up with email or Google. If you use email, click the verification link sent to you before you log in. If you cannot get in, tap the Telegram button for help.'
+      },
+      {
+        match: /\b(earn|kumita|kita|points|puntos|balance|pera|kuwarta|money|reward|premyo|dumami)\b/i,
+        tl: 'Kumikita ka ng points sa paglalaro ng Flappy Bird at Piano Tiles. Ang bawat point ay nagdadagdag ng maliit na halaga sa balance mo. Buksan ang Game tab para magsimula.',
+        en: 'You earn points by playing Flappy Bird and Piano Tiles. Each point adds a small amount to your balance. Open the Game tab to start.'
+      },
+      {
+        match: /^(hi|hello|hey|yo|kumusta|kamusta|magandang (umaga|hapon|gabi)|good (morning|afternoon|evening))\b/i,
+        tl: 'Kumusta! Ako ang Xpercent Assistant. Puwede mo akong tanungin tungkol sa pag-earn, withdraw, referral, games, o pag-install ng app.',
+        en: "Hi! I'm the Xpercent Assistant. Ask me about earning, withdrawals, referrals, games, or installing the app."
+      },
+      {
+        match: /\b(thanks|thank you|salamat|ty)\b/i,
+        tl: 'Walang anuman! Nandito lang ako kung may iba ka pang tanong.',
+        en: "You're welcome! I'm here if you have more questions."
+      }
+    ];
+    const CHAT_DEFAULT_REPLY = {
+      tl: 'Pasensya na, hindi ko pa alam ang sagot diyan. Pindutin ang Telegram button sa tabi para makausap ang support.',
+      en: 'Sorry, I do not know the answer to that yet. Tap the Telegram button beside me to reach support.'
+    };
+    const CHAT_WELCOME = 'Hi! Kumusta! Ako ang Xpercent Assistant. Ask me about earning, withdraw, referral, o games lang.';
+
+    function isTagalogMessage(text) {
+      return /\b(po|pa|paano|ano|saan|sino|bakit|kailan|kumusta|kamusta|salamat|hindi|oo|opo|ako|ko|mo|ka|ba|yung|ang|mga|pwede|puwede|kailangan|meron|wala|magkano|pera|kuwarta|tulong|laro|laruin|kumita|maglaro|mag-withdraw|bansa|gamit|paraan)\b/i.test(text);
+    }
+
+    function getChatAnswer(text) {
+      const q = String(text || '').trim();
+      const tl = isTagalogMessage(q);
+      for (let i = 0; i < CHAT_TOPICS.length; i++) {
+        if (CHAT_TOPICS[i].match.test(q)) {
+          return tl ? CHAT_TOPICS[i].tl : CHAT_TOPICS[i].en;
+        }
+      }
+      return tl ? CHAT_DEFAULT_REPLY.tl : CHAT_DEFAULT_REPLY.en;
+    }
+
+    function appendChatMessage(role, text) {
+      const body = document.getElementById('chatBody');
+      if (!body) return;
+      const bubble = document.createElement('div');
+      bubble.className = 'chat-msg ' + (role === 'user' ? 'user' : 'bot');
+      bubble.textContent = text;
+      body.appendChild(bubble);
+      body.scrollTop = body.scrollHeight;
+    }
+
+    function openChatPanel() {
+      const panel = document.getElementById('chatPanel');
+      const btn = document.getElementById('chatFloatBtn');
+      if (!panel) return;
+      panel.classList.remove('hidden');
+      if (btn) {
+        btn.classList.add('open');
+        btn.setAttribute('aria-expanded', 'true');
+      }
+      const body = document.getElementById('chatBody');
+      if (body && !body.childElementCount) appendChatMessage('bot', CHAT_WELCOME);
+    }
+
+    function closeChatPanel() {
+      const panel = document.getElementById('chatPanel');
+      const btn = document.getElementById('chatFloatBtn');
+      if (panel) panel.classList.add('hidden');
+      if (btn) {
+        btn.classList.remove('open');
+        btn.setAttribute('aria-expanded', 'false');
+      }
+    }
+
+    function toggleChatPanel() {
+      const panel = document.getElementById('chatPanel');
+      if (!panel) return;
+      if (panel.classList.contains('hidden')) openChatPanel();
+      else closeChatPanel();
+    }
+
+    function sendChatMessage(event) {
+      if (event) event.preventDefault();
+      const input = document.getElementById('chatInput');
+      if (!input) return;
+      const text = String(input.value || '').trim();
+      if (!text) return;
+      input.value = '';
+      appendChatMessage('user', text);
+      appendChatMessage('bot', getChatAnswer(text));
+    }
+
+    function askChatChip(text) {
+      const input = document.getElementById('chatInput');
+      if (!input) return;
+      input.value = text;
+      sendChatMessage();
+    }
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeChatPanel();
+    });
 
     function showUnverifiedEmailState(user) {
       appState.loggedIn = false;
@@ -3457,6 +3791,9 @@
       const isPlayingGame = appState.activeGame === 'flappy' || appState.activeGame === 'piano';
       const gameMode = appState.loggedIn && appState.activeTab === 'game' && isPlayingGame;
       document.getElementById('telegramFloatBtn').classList.toggle('hidden', !appState.loggedIn || gameMode);
+      const chatFloatBtn = document.getElementById('chatFloatBtn');
+      if (chatFloatBtn) chatFloatBtn.classList.toggle('hidden', gameMode);
+      if (gameMode) closeChatPanel();
       document.getElementById('appRoot').classList.toggle('game-mode', gameMode);
       document.getElementById('view-game').classList.toggle('game-fullscreen', gameMode);
       document.getElementById('gamePicker').classList.toggle('hidden', isPlayingGame);
@@ -5515,7 +5852,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=20').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=21').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
