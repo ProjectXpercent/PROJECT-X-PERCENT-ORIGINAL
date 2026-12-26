@@ -3056,6 +3056,28 @@
     const WITHDRAW_HISTORY_PREVIEW = 3;
     let withdrawalHistoryExpanded = false;
     let lastWithdrawalRows = [];
+    let myWithdrawalsInFlight = null;
+    let lastWithdrawalsJson = '';
+
+    function withdrawalsCacheKey() {
+      return activeFirebaseUser ? `pxp_withdrawals_${activeFirebaseUser.uid}` : '';
+    }
+
+    function readWithdrawalsCache() {
+      try {
+        const raw = localStorage.getItem(withdrawalsCacheKey());
+        const parsed = raw ? JSON.parse(raw) : null;
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (_error) {
+        return [];
+      }
+    }
+
+    function saveWithdrawalsCache(rows) {
+      try {
+        localStorage.setItem(withdrawalsCacheKey(), JSON.stringify(rows.slice(0, 20)));
+      } catch (_error) {}
+    }
 
     function toggleWithdrawalHistory() {
       withdrawalHistoryExpanded = !withdrawalHistoryExpanded;
@@ -3093,15 +3115,38 @@
     async function loadMyWithdrawals() {
       if (!activeFirebaseUser) return;
       if (!document.getElementById('withdrawalHistoryList') && !document.getElementById('myWithdrawalsList')) return;
-      try {
-        const data = await withdrawRequest('mine');
-        const rows = data && Array.isArray(data.withdrawals) ? data.withdrawals : [];
-        lastWithdrawalRows = rows;
-        renderWithdrawalLists(rows);
-      } catch (error) {
-        lastWithdrawalRows = [];
-        renderWithdrawalLists([], 'Could not load your withdrawals.');
+      // Show the last saved list at once, then refresh it in the background.
+      if (!lastWithdrawalRows.length) {
+        const cached = readWithdrawalsCache();
+        if (cached.length) {
+          lastWithdrawalRows = cached;
+          lastWithdrawalsJson = JSON.stringify(cached);
+          renderWithdrawalLists(cached);
+        }
       }
+      if (myWithdrawalsInFlight) return myWithdrawalsInFlight;
+      myWithdrawalsInFlight = (async () => {
+        try {
+          const data = await Promise.race([
+            withdrawRequest('mine'),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 8000))
+          ]);
+          const rows = data && Array.isArray(data.withdrawals) ? data.withdrawals : [];
+          lastWithdrawalRows = rows;
+          saveWithdrawalsCache(rows);
+          const json = JSON.stringify(rows);
+          if (json !== lastWithdrawalsJson) {
+            lastWithdrawalsJson = json;
+            renderWithdrawalLists(rows);
+          }
+        } catch (error) {
+          if (lastWithdrawalRows.length) return;
+          renderWithdrawalLists([], 'Could not load your withdrawals.');
+        } finally {
+          myWithdrawalsInFlight = null;
+        }
+      })();
+      return myWithdrawalsInFlight;
     }
 
     // =========================================================================
@@ -5438,7 +5483,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=16').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=19').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
