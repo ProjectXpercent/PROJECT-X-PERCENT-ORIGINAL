@@ -4566,7 +4566,7 @@
       playFlappySound('flap');
     }
 
-    const ADSENSE_AD_SLOT = ''; // Optional: paste an AdSense display ad unit slot ID here.
+    const ADSENSE_AD_SLOT = '1233214553'; // AdSense display ad unit slot ID (Projectx).
     let gameOverInlineAdRequested = false;
     let bannerAdRequested = false;
     let gameOverAdContext = '';
@@ -5937,7 +5937,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=29').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=30').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
