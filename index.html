@@ -3796,7 +3796,7 @@
           } else if (sig) {
             showToast(`SOL sent${solText}. Tx: ${sig.slice(0, 12)}...${sig.slice(-6)}`);
           } else {
-            showToast(`Withdrawal request received${solText}. Your SOL will be sent in about 2 minutes.`);
+            showToast(`Withdrawal request received${solText}. Your SOL will be sent in about 20 seconds.`);
           }
         } else {
           showToast('Withdrawal request sent. The admin will review it.');
@@ -5918,7 +5918,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=25').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=26').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button

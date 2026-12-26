@@ -9,7 +9,7 @@
 //   3. Call lock_solana_payout: in one database transaction it locks the player,
 //      checks the daily limit and the balance, takes the PHP value off the
 //      balance and inserts a "pending" row.
-//        - Under 150 PHP: send_after = now() + 2 minutes (short pending wait).
+//        - Under 150 PHP: send_after = now() + 20 seconds (short pending wait).
 //        - 150 PHP or more: held (send_after is null) for admin review.
 //   4. A scheduled tick (action "process_pending", called by pg_cron every
 //      20 seconds) claims due rows with claim_due_solana_payouts, sends the SOL
@@ -370,7 +370,7 @@ Deno.serve(async (req) => {
   }
 
   // Atomically: check limits, deduct the PHP balance, insert a "pending" row.
-  // Under 150 PHP it is sent after 2 minutes. 150 PHP and up is held for admin review.
+  // Under 150 PHP it is sent after 20 seconds. 150 PHP and up is held for admin review.
   const { data: locked, error: lockError } = await db.rpc('lock_solana_payout', {
     p_uid: user.localId,
     p_email: user.email ?? null,
@@ -429,6 +429,6 @@ Deno.serve(async (req) => {
     balancePhp: Number(info.balancePhp ?? 0),
     message: manualReview
       ? 'Withdrawal request sent. It is held for admin review.'
-      : 'Withdrawal request sent. Your SOL will be sent in about 2 minutes.',
+      : 'Withdrawal request sent. Your SOL will be sent in about 20 seconds.',
   });
 });

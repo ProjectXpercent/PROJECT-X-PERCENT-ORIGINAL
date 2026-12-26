@@ -133,7 +133,7 @@ supabase functions deploy balance --no-verify-jwt --project-ref lfvsxfwwhmvqisyr
    `--no-verify-jwt` is needed because the function checks the Firebase token itself.
 5. Test on Devnet: use a player account with at least ₱5 balance. Open **Withdraw**,
    pick **Solana (SOL)**, enter a Devnet wallet address and an amount, and submit. The
-   request is saved as **Pending**. Under ₱150, the SOL is sent about 2 minutes later by
+   request is saved as **Pending**. Under ₱150, the SOL is sent about 20 seconds later by
    the worker. ₱150 and up is held for the admin (`manual_review`); the admin taps
    **Approve SOL Payout** in the admin panel, then the worker sends it. The history shows
    **Success** with the transaction signature. Open the signature on `explorer.solana.com`
@@ -149,7 +149,7 @@ How the limits and safety work:
   Completed and processing rows count. Failed rows do not count.
 - When the player requests, `lock_solana_payout` locks the player row, checks the limits
   and the balance, takes the PHP value off `balances`, and saves a `pending` row with
-  `send_after = now() + 2 minutes` (under ₱150) or `send_after = null` and
+  `send_after = now() + 20 seconds` (under ₱150) or `send_after = null` and
   `manual_review = true` (₱150 and up). Two requests at the same time cannot both pass.
 - The worker claims due rows with `claim_due_solana_payouts` (locks each row and sets
   `processing`, so the same payout is never sent twice). The admin approves held rows with

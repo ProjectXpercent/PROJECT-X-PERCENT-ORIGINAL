@@ -540,7 +540,7 @@ begin
     raise exception 'insufficient_balance';
   end if;
 
-  -- Small payouts wait 2 minutes before they are sent. Payouts of 150 PHP or
+  -- Small payouts wait 20 seconds before they are sent. Payouts of 150 PHP or
   -- more are held (send_after is null) until the admin approves them.
   manual_hold := php_amount >= 150;
 
@@ -551,7 +551,7 @@ begin
   values
     (p_uid, p_uid, p_email, php_amount, 'Solana (SOL)', wallet,
      wallet, 'SOL', p_amount_sol, p_sol_php_rate, 'pending', coalesce(p_network, 'devnet'),
-     case when manual_hold then null else now() + interval '2 minutes' end,
+     case when manual_hold then null else now() + interval '20 seconds' end,
      manual_hold)
   returning id into new_id;
 
@@ -559,7 +559,7 @@ begin
     'id', new_id,
     'status', 'pending',
     'manualReview', manual_hold,
-    'sendAfter', case when manual_hold then null else now() + interval '2 minutes' end,
+    'sendAfter', case when manual_hold then null else now() + interval '20 seconds' end,
     'amountPhp', php_amount,
     'amountSol', p_amount_sol,
     'solPhpRate', p_sol_php_rate,
