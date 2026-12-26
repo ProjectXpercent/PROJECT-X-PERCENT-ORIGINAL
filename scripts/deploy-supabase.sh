@@ -27,6 +27,7 @@ npx -y supabase@latest functions deploy balance --no-verify-jwt --project-ref "$
 npx -y supabase@latest functions deploy withdraw --no-verify-jwt --project-ref "$REF" --yes
 npx -y supabase@latest functions deploy admin --no-verify-jwt --project-ref "$REF" --yes
 npx -y supabase@latest functions deploy auto-payout-solana --no-verify-jwt --project-ref "$REF" --yes
+npx -y supabase@latest functions deploy ai-chat --no-verify-jwt --project-ref "$REF" --yes
 
 echo "== 4. Smoke test (expect 401 missing_token)"
 for f in admin withdraw auto-payout-solana; do

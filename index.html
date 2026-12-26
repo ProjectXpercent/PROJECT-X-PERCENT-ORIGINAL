@@ -602,6 +602,11 @@
       font-weight: 600;
     }
 
+    .chat-msg.chat-typing {
+      opacity: 0.7;
+      font-style: italic;
+    }
+
     .chat-chips {
       display: flex;
       flex-wrap: wrap;
@@ -1392,7 +1397,7 @@
       </div>
       <div class="flex-1 min-w-0">
         <p class="text-sm font-semibold text-champagne-300 leading-tight">Xpercent Assistant</p>
-        <p class="text-[10px] text-emerald-300/90">Online · Instant answers</p>
+        <p class="text-[10px] text-emerald-300/90">AI Assistant · Online</p>
       </div>
       <button type="button" onclick="closeChatPanel()" aria-label="Close chat" class="btn-obsidian px-2.5 py-1 text-xs">✕</button>
     </div>
@@ -1405,7 +1410,7 @@
     </div>
     <form onsubmit="sendChatMessage(event)" class="chat-input-row">
       <input id="chatInput" type="text" maxlength="300" autocomplete="off" placeholder="Type your question..." aria-label="Type your question" />
-      <button type="submit" class="chat-send" aria-label="Send message">
+      <button type="submit" id="chatSendBtn" class="chat-send" aria-label="Send message">
         <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M22 2L11 13" />
           <path d="M22 2l-7 20-4-9-9-4 20-7z" />
@@ -1770,6 +1775,7 @@
     const SUPABASE_BALANCE_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/balance` : '';
     const SUPABASE_WITHDRAW_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/withdraw` : '';
     const SUPABASE_AUTOPAY_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/auto-payout-solana` : '';
+    const SUPABASE_AI_CHAT_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/ai-chat` : '';
     // Keep this in sync with REWARD_PHP_PER_POINT in supabase/functions/balance/index.ts.
     const REWARD_PHP_PER_POINT = 0.001;
     const MAX_REWARD_SCORE = 5000;
@@ -2208,7 +2214,9 @@
       tl: 'Pasensya na, hindi ko pa alam ang sagot diyan. Pindutin ang Telegram button sa tabi para makausap ang support.',
       en: 'Sorry, I do not know the answer to that yet. Tap the Telegram button beside me to reach support.'
     };
-    const CHAT_WELCOME = 'Hi! Kumusta! Ako ang Xpercent Assistant. Ask me about earning, withdraw, referral, o games lang.';
+    const CHAT_WELCOME = 'Hi! Kumusta! Ako ang Xpercent AI Assistant. Ask me about earning, withdraw, referral, o games lang.';
+    let chatHistory = [];
+    let chatBusy = false;
 
     function isTagalogMessage(text) {
       return /\b(po|pa|paano|ano|saan|sino|bakit|kailan|kumusta|kamusta|salamat|hindi|oo|opo|ako|ko|mo|ka|ba|yung|ang|mga|pwede|puwede|kailangan|meron|wala|magkano|pera|kuwarta|tulong|laro|laruin|kumita|maglaro|mag-withdraw|bansa|gamit|paraan)\b/i.test(text);
@@ -2265,18 +2273,74 @@
       else closeChatPanel();
     }
 
-    function sendChatMessage(event) {
+    function appendChatTyping() {
+      const body = document.getElementById('chatBody');
+      if (!body) return null;
+      const bubble = document.createElement('div');
+      bubble.className = 'chat-msg bot chat-typing';
+      bubble.textContent = 'Typing...';
+      body.appendChild(bubble);
+      body.scrollTop = body.scrollHeight;
+      return bubble;
+    }
+
+    async function fetchAiChatReply() {
+      if (!SUPABASE_AI_CHAT_URL) return null;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 25000);
+      try {
+        const res = await fetch(SUPABASE_AI_CHAT_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': SUPABASE_ANON_KEY
+          },
+          body: JSON.stringify({ messages: chatHistory }),
+          signal: controller.signal
+        });
+        if (!res.ok) return null;
+        const data = await res.json().catch(() => null);
+        const reply = data && typeof data.reply === 'string' ? data.reply.trim() : '';
+        return reply || null;
+      } catch (_error) {
+        return null;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function sendChatMessage(event) {
       if (event) event.preventDefault();
+      if (chatBusy) return;
       const input = document.getElementById('chatInput');
       if (!input) return;
       const text = String(input.value || '').trim();
       if (!text) return;
       input.value = '';
       appendChatMessage('user', text);
-      appendChatMessage('bot', getChatAnswer(text));
+      chatHistory.push({ role: 'user', text: text });
+      if (chatHistory.length > 12) chatHistory = chatHistory.slice(-12);
+      chatBusy = true;
+      const sendBtn = document.getElementById('chatSendBtn');
+      if (sendBtn) sendBtn.disabled = true;
+      const typingEl = appendChatTyping();
+      const reply = await fetchAiChatReply();
+      if (typingEl && typingEl.parentNode) typingEl.parentNode.removeChild(typingEl);
+      chatBusy = false;
+      if (sendBtn) sendBtn.disabled = false;
+      if (reply) {
+        appendChatMessage('bot', reply);
+        chatHistory.push({ role: 'model', text: reply });
+        if (chatHistory.length > 12) chatHistory = chatHistory.slice(-12);
+      } else {
+        // Built-in answers are used when the AI service is not ready.
+        chatHistory = [];
+        appendChatMessage('bot', getChatAnswer(text));
+      }
     }
 
     function askChatChip(text) {
+      if (chatBusy) return;
       const input = document.getElementById('chatInput');
       if (!input) return;
       input.value = text;
@@ -5852,7 +5916,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=21').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=22').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
