@@ -141,7 +141,7 @@ Deno.serve(async (req) => {
   }
 
   if (body.action === 'overview') {
-    const [usersRes, withdrawalsRes, announcementsRes] = await Promise.all([
+    const [usersRes, withdrawalsRes, announcementsRes, ticketsRes] = await Promise.all([
       db
         .from('balances')
         .select('firebase_uid, email, balance_php, total_points, flappy_best, flappy_best_at, updated_at')
@@ -157,6 +157,11 @@ Deno.serve(async (req) => {
         .select('id, title, message, created_at')
         .order('created_at', { ascending: false })
         .limit(20),
+      db
+        .from('support_tickets')
+        .select('id, name, email, concern, status, admin_note, created_at, resolved_at')
+        .order('created_at', { ascending: false })
+        .limit(300),
     ]);
 
     if (usersRes.error) return json({ error: 'users_failed', detail: usersRes.error.message }, 500);
@@ -186,6 +191,7 @@ Deno.serve(async (req) => {
       users: usersRes.data ?? [],
       withdrawals: withdrawalsRes.data ?? [],
       announcements: announcementsRes.error ? [] : (announcementsRes.data ?? []),
+      tickets: ticketsRes.error ? [] : (ticketsRes.data ?? []),
       hotWallet,
       serverTime: new Date().toISOString(),
     });
@@ -262,6 +268,30 @@ Deno.serve(async (req) => {
       return json({ error: 'reject_failed', detail: message }, 500);
     }
     return json({ ok: true, id, decision: 'Rejected' });
+  }
+
+  // Marks a support concern from the AI chat as done. The optional message
+  // shows in the player's notification bell.
+  if (body.action === 'resolve_ticket') {
+    const id = String(body.id || '');
+    if (!id) return json({ error: 'missing_id' }, 400);
+    const message = String(body.message || '').trim().slice(0, 500);
+
+    const { data, error } = await db
+      .from('support_tickets')
+      .update({
+        status: 'done',
+        resolved_at: new Date().toISOString(),
+        admin_note: message || null,
+      })
+      .eq('id', id)
+      .eq('status', 'open')
+      .select('id')
+      .maybeSingle();
+
+    if (error) return json({ error: 'ticket_failed', detail: error.message }, 500);
+    if (!data) return json({ error: 'already_done' }, 409);
+    return json({ ok: true, id });
   }
 
   return json({ error: 'invalid_action' }, 400);

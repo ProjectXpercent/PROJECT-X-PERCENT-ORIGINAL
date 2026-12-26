@@ -122,7 +122,7 @@ Deno.serve(async (req) => {
   // The bell list: announcements for everyone plus this player's own
   // withdrawal events (request sent, then approved or rejected).
   if (body.action === 'notifications') {
-    const [announcementsRes, withdrawalsRes, referralsRes, rowRes] = await Promise.all([
+    const [announcementsRes, withdrawalsRes, referralsRes, ticketsRes, rowRes] = await Promise.all([
       db
         .from('announcements')
         .select('id, title, message, created_at')
@@ -138,6 +138,12 @@ Deno.serve(async (req) => {
         .from('referrals')
         .select('id, referred_email, status, bonus_php, created_at, paid_at')
         .eq('referrer_uid', user.localId)
+        .order('created_at', { ascending: false })
+        .limit(20),
+      db
+        .from('support_tickets')
+        .select('id, status, admin_note, created_at, resolved_at')
+        .eq('email', String(user.email ?? '').trim().toLowerCase())
         .order('created_at', { ascending: false })
         .limit(20),
       db
@@ -167,6 +173,24 @@ Deno.serve(async (req) => {
         title: row.title,
         body: row.message,
         time: row.created_at,
+      });
+    }
+
+    // Support concerns from the AI chat: under review, then reviewed (done).
+    for (const row of ticketsRes.error ? [] : (ticketsRes.data ?? [])) {
+      const code = String(row.id || '').slice(0, 8).toUpperCase();
+      const done = row.status === 'done';
+      items.push({
+        id: `support-${row.id}`,
+        kind: 'support',
+        status: done ? 'Success' : 'Pending',
+        title: done ? `Support concern #${code} was reviewed` : `Support concern #${code} is under review`,
+        body: done
+          ? (row.admin_note
+            ? String(row.admin_note)
+            : 'Your concern was reviewed. Thank you for your patience.')
+          : 'Your concern was received. You will get a message here once the review is done.',
+        time: done ? (row.resolved_at || row.created_at) : row.created_at,
       });
     }
 

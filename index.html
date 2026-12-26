@@ -3632,11 +3632,13 @@
         const status = item.status === 'Success' ? 'Success' : item.status === 'Rejected' ? 'Rejected' : 'Pending';
         const border =
           item.kind === 'announcement' ? 'border-champagne-300/50'
+            : item.kind === 'support' ? (status === 'Success' ? 'border-emerald-400/50' : 'border-amber-300/50')
             : status === 'Success' ? 'border-emerald-400/50'
               : status === 'Rejected' ? 'border-rose-400/50'
                 : 'border-amber-300/50';
         const label = item.kind === 'announcement' ? 'Announcement'
           : item.kind === 'referral' ? (status === 'Success' ? 'Referral paid' : 'Referral')
+            : item.kind === 'support' ? (status === 'Success' ? 'Support — reviewed' : 'Support — under review')
             : status;
         return `
           <div class="rounded-lg border-l-2 ${border} bg-obsidian-950/80 p-2 space-y-1">
@@ -5916,7 +5918,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=22').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=23').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button

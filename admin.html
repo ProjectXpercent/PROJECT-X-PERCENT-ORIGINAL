@@ -378,6 +378,31 @@
         <p class="text-slate-400">Loading announcements...</p>
       </div>
     </section>
+
+    <!-- 6. Support Concerns from the AI chat -->
+    <section aria-label="Support Concerns" class="lux-card p-4 space-y-3">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3">
+        <div>
+          <h2 class="font-editorial text-xl font-bold text-white">Support Concerns</h2>
+          <p class="text-xs text-slate-400">Tickets from the AI chat. Mark one as done after you review it. The player sees your update in the notification bell.</p>
+        </div>
+
+        <select
+          id="ticketFilterSelect"
+          onchange="renderTickets()"
+          aria-label="Filter support concerns"
+          class="px-3 py-2 rounded-xl bg-obsidian-950 border border-white/15 focus:border-champagne-300/60 text-xs text-white outline-none"
+        >
+          <option value="open">Open</option>
+          <option value="done">Done</option>
+          <option value="all">All</option>
+        </select>
+      </div>
+
+      <div id="supportTicketsList" class="space-y-2.5 text-xs">
+        <p class="text-slate-400">Loading support concerns...</p>
+      </div>
+    </section>
   </main>
 
   <!-- ==================== PAYOUT APPROVAL OPTIONS MODAL ==================== -->
@@ -486,6 +511,7 @@
     let users = [];
     let withdrawalRequests = [];
     let announcements = [];
+    let supportTickets = [];
     let hotWallet = null;
     let notifOpen = false;
     let loadedOnce = false;
@@ -663,6 +689,7 @@
         users = Array.isArray(data.users) ? data.users : [];
         withdrawalRequests = Array.isArray(data.withdrawals) ? data.withdrawals : [];
         announcements = Array.isArray(data.announcements) ? data.announcements : [];
+        supportTickets = Array.isArray(data.tickets) ? data.tickets : [];
         hotWallet = data.hotWallet || null;
 
         document.getElementById('adminGate').classList.add('hidden');
@@ -1063,6 +1090,77 @@
       }
     }
 
+    // =========================================================================
+    // 7. SUPPORT CONCERNS FROM THE AI CHAT
+    // =========================================================================
+    function ticketCode(id) {
+      return String(id || '').slice(0, 8).toUpperCase();
+    }
+
+    function renderTickets() {
+      const el = document.getElementById('supportTicketsList');
+      if (!el) return;
+      const filterSelect = document.getElementById('ticketFilterSelect');
+      const filter = filterSelect ? filterSelect.value : 'open';
+      const list = supportTickets.filter(item =>
+        filter === 'all' ? true : filter === 'done' ? item.status === 'done' : item.status !== 'done'
+      );
+
+      if (!list.length) {
+        el.innerHTML = `<p class="py-6 text-center text-slate-400">${filter === 'open' ? 'No open concerns.' : 'No concerns to show.'}</p>`;
+        return;
+      }
+
+      el.innerHTML = list.map(item => {
+        const done = item.status === 'done';
+        return `
+          <div class="p-3.5 rounded-xl bg-obsidian-950/90 border ${done ? 'border-white/10' : 'border-champagne-300/55'} space-y-2">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-bold text-sm text-white break-all">${escapeHtml(item.name || 'No name')}</span>
+                  ${done
+                    ? '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">Done</span>'
+                    : '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30">Open</span>'}
+                </div>
+                <div class="text-[11px] text-champagne-300 break-all mt-0.5">${escapeHtml(item.email || '—')}</div>
+              </div>
+              <div class="text-right shrink-0 text-[10px] text-slate-500">
+                <div class="font-mono text-champagne-300">#${escapeHtml(ticketCode(item.id))}</div>
+                <div class="mt-0.5">${escapeHtml(timeAgo(item.created_at))}</div>
+              </div>
+            </div>
+
+            <div class="p-2.5 rounded-lg bg-obsidian-900/90 border border-white/5 text-slate-200 whitespace-pre-wrap break-words">${escapeHtml(item.concern || '')}</div>
+
+            ${done
+              ? `<div class="text-[11px] text-slate-400">Reviewed ${escapeHtml(formatDate(item.resolved_at))}${item.admin_note ? ` • Message: <span class="text-slate-300">${escapeHtml(item.admin_note)}</span>` : ''}</div>`
+              : `<div class="flex justify-end pt-0.5">
+                  <button type="button" onclick="markTicketDone('${escapeHtml(item.id)}')" class="btn-champagne px-3.5 py-1.5 text-xs">
+                    Mark as Done
+                  </button>
+                </div>`}
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function markTicketDone(ticketId) {
+      const ticket = supportTickets.find(item => item.id === ticketId);
+      if (!ticket) return;
+      const note = prompt(`Message for ${ticket.email || ticket.name || 'the player'} (optional). It shows in their notification bell after you mark this done:`, '');
+      if (note === null) return;
+
+      try {
+        await adminRequest('resolve_ticket', { id: ticketId, message: note.trim() });
+        showToast(`Concern #${ticketCode(ticketId)} marked as done.`);
+        await loadPanelData();
+      } catch (error) {
+        if (error.message === 'unauthorized') return;
+        showToast(error.code === 'already_done' ? 'This concern is already done.' : (error.message || 'Could not update the concern.'));
+      }
+    }
+
     function renderPanel() {
       // KPI Cards
       // Hot wallet balance
@@ -1093,6 +1191,7 @@
       // Bell Popover and announcements
       renderNotifications();
       renderAnnouncements();
+      renderTickets();
 
       // Withdrawal Requests List
       const statusFilter = document.getElementById('withdrawalFilterSelect').value;

@@ -752,3 +752,28 @@ $$;
 revoke all on function public.reject_solana_payout(uuid, text) from public;
 revoke all on function public.reject_solana_payout(uuid, text) from anon, authenticated;
 grant execute on function public.reject_solana_payout(uuid, text) to service_role;
+
+-- ============================================================================
+-- Support concerns (tickets) from the AI chat
+-- The ai-chat Edge Function creates a ticket after the player gives their
+-- name, account email and concern. The admin panel marks it as done, and the
+-- player gets a message in the notification bell.
+-- ============================================================================
+
+create table if not exists public.support_tickets (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  email text not null,
+  concern text not null,
+  status text not null default 'open' check (status in ('open', 'done')),
+  admin_note text,
+  created_at timestamptz not null default now(),
+  resolved_at timestamptz
+);
+
+create index if not exists support_tickets_status_created_idx
+  on public.support_tickets (status, created_at desc);
+create index if not exists support_tickets_email_idx
+  on public.support_tickets (email, created_at desc);
+
+alter table public.support_tickets enable row level security;
