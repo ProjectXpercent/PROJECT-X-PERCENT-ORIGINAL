@@ -16,7 +16,7 @@ const CORS_HEADERS = {
 };
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
-const FALLBACK_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
+const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-flash-lite-latest'];
 const MAX_MESSAGES = 12;
 const MAX_MESSAGE_CHARS = 1500;
 const MAX_REQUESTS_PER_MINUTE = 12;
@@ -132,6 +132,8 @@ Deno.serve(async (req) => {
 
   let reply = '';
   let usedModel = '';
+  let reachable = false;
+  let status = 0;
   for (const model of models) {
     let res: Response;
     try {
@@ -142,10 +144,14 @@ Deno.serve(async (req) => {
           'x-goog-api-key': apiKey,
         },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(12_000),
       });
     } catch (_error) {
-      return json({ error: 'ai_unreachable' }, 502);
+      // Network error or timeout for this model: try the next one.
+      continue;
     }
+    reachable = true;
+    status = res.status;
 
     if (res.ok) {
       const data = await res.json().catch(() => null);
@@ -159,13 +165,19 @@ Deno.serve(async (req) => {
     }
 
     const errText = await res.text().catch(() => '');
-    // Retry another model only when this model name is not available.
-    if ((res.status === 404 || res.status === 400) && /model/i.test(errText)) {
+    // Try the next model when this one is missing, overloaded, rate limited, or has a server error.
+    if (
+      ((res.status === 404 || res.status === 400) && /model/i.test(errText)) ||
+      res.status === 429 ||
+      res.status >= 500
+    ) {
       continue;
     }
     return json({ error: 'ai_error' }, 502);
   }
 
-  if (!reply) return json({ error: 'ai_error' }, 502);
+  if (!reachable) return json({ error: 'ai_unreachable' }, 502);
+  if (!reply) return json({ error: 'ai_error', status }, 502);
+
   return json({ reply, model: usedModel });
 });
