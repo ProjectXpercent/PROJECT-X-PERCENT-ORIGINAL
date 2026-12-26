@@ -285,9 +285,22 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3">
           <div>
             <h2 class="font-editorial text-xl font-bold text-white">Withdrawal Requests</h2>
-            <p class="text-xs text-slate-400">Live requests from the players panel.</p>
+            <p class="text-xs text-slate-400">Pending requests appear in the Notifications bell.</p>
           </div>
 
+          <button
+            id="withdrawalHistoryToggle"
+            type="button"
+            onclick="toggleWithdrawalHistory()"
+            aria-expanded="false"
+            aria-controls="withdrawalHistoryBody"
+            class="btn-obsidian px-3.5 py-2 text-xs shrink-0"
+          >
+            Withdrawal History
+          </button>
+        </div>
+
+        <div id="withdrawalHistoryBody" class="hidden space-y-3">
           <select
             id="withdrawalFilterSelect"
             onchange="renderPanel()"
@@ -303,10 +316,10 @@
             <option value="Rejected">Rejected</option>
             <option value="failed">Failed (SOL)</option>
           </select>
-        </div>
 
-        <div id="withdrawalRequestsList" class="space-y-2.5 max-h-[560px] overflow-y-auto pr-1">
-          <p class="py-8 text-center text-xs text-slate-400">Loading withdrawal requests...</p>
+          <div id="withdrawalRequestsList" class="space-y-2.5 max-h-[560px] overflow-y-auto pr-1">
+            <p class="py-8 text-center text-xs text-slate-400">Loading withdrawal requests...</p>
+          </div>
         </div>
       </section>
 
@@ -736,6 +749,7 @@
     function jumpToRequest(requestId) {
       notifOpen = false;
       document.getElementById('notifPopover').classList.add('hidden');
+      if (!withdrawalHistoryOpen) setWithdrawalHistoryOpen(true);
 
       const card = document.getElementById(`request-card-${requestId}`);
       if (card) {
@@ -1088,6 +1102,25 @@
         btn.disabled = false;
         btn.textContent = label;
       }
+    }
+
+    // Withdrawal history stays hidden until the admin taps the button.
+    let withdrawalHistoryOpen = false;
+
+    function setWithdrawalHistoryOpen(open) {
+      withdrawalHistoryOpen = !!open;
+      const body = document.getElementById('withdrawalHistoryBody');
+      const btn = document.getElementById('withdrawalHistoryToggle');
+      if (body) body.classList.toggle('hidden', !withdrawalHistoryOpen);
+      if (btn) {
+        btn.setAttribute('aria-expanded', withdrawalHistoryOpen ? 'true' : 'false');
+        btn.textContent = withdrawalHistoryOpen ? 'Hide Withdrawal History' : 'Withdrawal History';
+      }
+    }
+
+    function toggleWithdrawalHistory() {
+      setWithdrawalHistoryOpen(!withdrawalHistoryOpen);
+      if (withdrawalHistoryOpen) renderPanel();
     }
 
     // =========================================================================
