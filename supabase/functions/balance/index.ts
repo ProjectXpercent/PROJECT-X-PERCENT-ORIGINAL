@@ -122,6 +122,16 @@ Deno.serve(async (req) => {
   // The bell list: announcements for everyone plus this player's own
   // withdrawal events (request sent, then approved or rejected).
   if (body.action === 'notifications') {
+    const userEmail = String(user.email ?? '').trim().toLowerCase();
+    const emailOk = /^[^\s@,()]+@[^\s@,()]+\.[^\s@,()]+$/.test(userEmail);
+    let ticketsQuery = db
+      .from('support_tickets')
+      .select('id, status, admin_note, created_at, resolved_at')
+      .order('created_at', { ascending: false })
+      .limit(20);
+    if (emailOk) {
+      ticketsQuery = ticketsQuery.or(`email.eq.${userEmail},account_email.eq.${userEmail}`);
+    }
     const [announcementsRes, withdrawalsRes, referralsRes, ticketsRes, rowRes] = await Promise.all([
       db
         .from('announcements')
@@ -140,12 +150,7 @@ Deno.serve(async (req) => {
         .eq('referrer_uid', user.localId)
         .order('created_at', { ascending: false })
         .limit(20),
-      db
-        .from('support_tickets')
-        .select('id, status, admin_note, created_at, resolved_at')
-        .eq('email', String(user.email ?? '').trim().toLowerCase())
-        .order('created_at', { ascending: false })
-        .limit(20),
+      ticketsQuery,
       db
         .from('balances')
         .select('notifications_read_at')
@@ -176,22 +181,30 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Support concerns from the AI chat: under review, then reviewed (done).
+    // Support concerns from the AI chat: a Pending alert when the ticket is
+    // created, then a separate Success alert when the admin marks it done.
     for (const row of ticketsRes.error ? [] : (ticketsRes.data ?? [])) {
       const code = String(row.id || '').slice(0, 8).toUpperCase();
-      const done = row.status === 'done';
       items.push({
-        id: `support-${row.id}`,
+        id: `support-${row.id}-pending`,
         kind: 'support',
-        status: done ? 'Success' : 'Pending',
-        title: done ? `Support concern #${code} was reviewed` : `Support concern #${code} is under review`,
-        body: done
-          ? (row.admin_note
-            ? String(row.admin_note)
-            : 'Your concern was reviewed. Thank you for your patience.')
-          : 'Your concern was received. You will get a message here once the review is done.',
-        time: done ? (row.resolved_at || row.created_at) : row.created_at,
+        status: 'Pending',
+        title: `Support concern #${code} is pending`,
+        body: 'Your concern was received and is waiting for admin review. You will get another notification once it is done.',
+        time: row.created_at,
       });
+      if (row.status === 'done') {
+        items.push({
+          id: `support-${row.id}-done`,
+          kind: 'support',
+          status: 'Success',
+          title: `Support concern #${code} is resolved`,
+          body: row.admin_note
+            ? String(row.admin_note)
+            : 'Your concern was reviewed and fixed. Thank you for your patience.',
+          time: row.resolved_at || row.created_at,
+        });
+      }
     }
 
     const money = (value: unknown) => Number(value ?? 0).toFixed(2);

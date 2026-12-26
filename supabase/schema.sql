@@ -765,6 +765,7 @@ create table if not exists public.support_tickets (
   name text not null,
   email text not null,
   concern text not null,
+  account_email text,
   status text not null default 'open' check (status in ('open', 'done')),
   admin_note text,
   created_at timestamptz not null default now(),
@@ -773,7 +774,12 @@ create table if not exists public.support_tickets (
 
 create index if not exists support_tickets_status_created_idx
   on public.support_tickets (status, created_at desc);
+alter table public.support_tickets
+  add column if not exists account_email text;
+
 create index if not exists support_tickets_email_idx
   on public.support_tickets (email, created_at desc);
+create index if not exists support_tickets_account_email_idx
+  on public.support_tickets (account_email, created_at desc);
 
 alter table public.support_tickets enable row level security;

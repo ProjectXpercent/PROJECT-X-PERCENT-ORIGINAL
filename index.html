@@ -2311,7 +2311,10 @@
             'Content-Type': 'application/json',
             'apikey': SUPABASE_ANON_KEY
           },
-          body: JSON.stringify({ messages: chatHistory }),
+          body: JSON.stringify({
+            messages: chatHistory,
+            accountEmail: activeFirebaseUser && activeFirebaseUser.email ? activeFirebaseUser.email : ''
+          }),
           signal: controller.signal
         });
         if (!res.ok) return null;
@@ -5934,7 +5937,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=28').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=29').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button

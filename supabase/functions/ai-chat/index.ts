@@ -186,7 +186,7 @@ async function getLiveData(): Promise<string> {
 
 // ==================== SUPPORT TICKETS ====================
 
-async function createTicket(raw: string): Promise<{ code: string } | null> {
+async function createTicket(raw: string, accountEmail: string): Promise<{ code: string } | null> {
   if (!SUPABASE_URL || !SERVICE_KEY) return null;
   let parsed: { name?: unknown; email?: unknown; concern?: unknown };
   try {
@@ -211,7 +211,7 @@ async function createTicket(raw: string): Promise<{ code: string } | null> {
         'Content-Type': 'application/json',
         Prefer: 'return=representation',
       },
-      body: JSON.stringify({ name, email, concern }),
+      body: JSON.stringify({ name, email, concern, account_email: accountEmail || null }),
       signal: AbortSignal.timeout(6000),
     });
     if (!res.ok) return null;
@@ -244,7 +244,7 @@ Deno.serve(async (req) => {
     req.headers.get('cf-connecting-ip') || 'unknown';
   if (!allowRequest(ip)) return json({ error: 'rate_limited' }, 429);
 
-  let body: { messages?: unknown } = {};
+  let body: { messages?: unknown; accountEmail?: unknown } = {};
   try {
     body = await req.json();
   } catch (_error) {
@@ -324,7 +324,11 @@ Deno.serve(async (req) => {
   const ticketMatch = reply.match(TICKET_BLOCK_RE);
   if (ticketMatch) {
     const cleanReply = reply.replace(TICKET_BLOCK_RE, '').trim();
-    const ticket = await createTicket(ticketMatch[1]);
+    const rawAccountEmail = String(body.accountEmail ?? '').trim().toLowerCase();
+    const accountEmail = /^[^\s@,()]+@[^\s@,()]+\.[^\s@,()]+$/.test(rawAccountEmail)
+      ? rawAccountEmail.slice(0, 200)
+      : '';
+    const ticket = await createTicket(ticketMatch[1], accountEmail);
     if (ticket) {
       reply = `${cleanReply}\n\nTicket reference: #${ticket.code}`.trim();
       return json({ reply, model: usedModel, ticket: ticket.code });

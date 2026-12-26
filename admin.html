@@ -216,7 +216,7 @@
             id="notifBellBtn"
             type="button"
             onclick="toggleNotificationPopover(event)"
-            aria-label="Pending withdrawal alerts"
+            aria-label="Withdrawal and support alerts"
             class="btn-obsidian relative px-3 py-2 text-xs flex items-center gap-1.5"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-champagne-300">
@@ -232,7 +232,7 @@
             class="hidden absolute right-0 mt-2 w-80 sm:w-96 lux-card p-3 space-y-2.5 z-50 border border-champagne-300/50"
           >
             <div class="flex items-center justify-between border-b border-white/10 pb-2">
-              <span class="text-xs font-bold text-champagne-300">Pending Withdrawals</span>
+              <span class="text-xs font-bold text-champagne-300">Alerts — Withdrawals &amp; Support</span>
               <button type="button" onclick="loadPanelData()" class="text-[11px] text-emerald-400 hover:underline font-semibold">
                 Refresh
               </button>
@@ -529,14 +529,16 @@
     let notifOpen = false;
     let loadedOnce = false;
     let autoRefreshTimer = null;
+    let seenOpenTicketIds = null;
 
     // Keeps the user list current, so a new sign-in shows up without a click.
+    // Also picks up new support concerns every 15 seconds.
     function startAutoRefresh() {
       if (autoRefreshTimer) return;
       autoRefreshTimer = setInterval(() => {
         const main = document.getElementById('adminMain');
-        if (main && !main.classList.contains('hidden')) loadPanelData();
-      }, 30000);
+        if (main && !main.classList.contains('hidden') && !document.hidden) loadPanelData();
+      }, 15000);
     }
 
     document.addEventListener('visibilitychange', () => {
@@ -704,6 +706,27 @@
         announcements = Array.isArray(data.announcements) ? data.announcements : [];
         supportTickets = Array.isArray(data.tickets) ? data.tickets : [];
         hotWallet = data.hotWallet || null;
+
+        // Alert on new open support concerns without a page reload.
+        const openIds = supportTickets.filter(item => item.status !== 'done').map(item => item.id);
+        if (seenOpenTicketIds === null) {
+          seenOpenTicketIds = new Set(openIds);
+        } else {
+          const freshTickets = supportTickets.filter(item => item.status !== 'done' && !seenOpenTicketIds.has(item.id));
+          openIds.forEach(id => seenOpenTicketIds.add(id));
+          if (freshTickets.length) {
+            const newest = freshTickets[0];
+            showToast(`New support concern #${ticketCode(newest.id)} from ${newest.name || newest.email || 'player'}`);
+            const bell = document.getElementById('notifBellBtn');
+            if (bell) {
+              bell.classList.remove('animate-bounce');
+              void bell.offsetWidth;
+              bell.classList.add('animate-bounce');
+              clearTimeout(loadPanelData._pulse);
+              loadPanelData._pulse = setTimeout(() => bell.classList.remove('animate-bounce'), 3000);
+            }
+          }
+        }
 
         document.getElementById('adminGate').classList.add('hidden');
         document.getElementById('adminMain').classList.remove('hidden');
@@ -1024,23 +1047,57 @@
       return `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30">Pending</span>`;
     }
 
+    function jumpToTicket(ticketId) {
+      notifOpen = false;
+      document.getElementById('notifPopover').classList.add('hidden');
+      const filterSelect = document.getElementById('ticketFilterSelect');
+      if (filterSelect && filterSelect.value === 'done') {
+        filterSelect.value = 'all';
+        renderTickets();
+      }
+      const card = document.getElementById(`ticket-card-${ticketId}`);
+      if (card) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        card.classList.remove('highlight-pulse');
+        void card.offsetWidth;
+        card.classList.add('highlight-pulse');
+      }
+    }
+
     function renderNotifications() {
       const badge = document.getElementById('notifBadgeCount');
       const listEl = document.getElementById('notifListContainer');
       const pending = withdrawalRequests.filter(needsReview);
+      const openTickets = supportTickets.filter(item => item.status !== 'done');
+      const total = pending.length + openTickets.length;
 
       if (badge) {
-        badge.textContent = String(pending.length);
-        badge.classList.toggle('hidden', pending.length === 0);
+        badge.textContent = String(total);
+        badge.classList.toggle('hidden', total === 0);
       }
 
       if (!listEl) return;
-      if (!pending.length) {
-        listEl.innerHTML = `<p class="text-slate-400 text-center py-4">No pending requests.</p>`;
+      if (!total) {
+        listEl.innerHTML = `<p class="text-slate-400 text-center py-4">No pending requests or open concerns.</p>`;
         return;
       }
 
-      listEl.innerHTML = pending.slice(0, 10).map(item => `
+      const ticketHtml = openTickets.slice(0, 10).map(item => `
+        <button
+          type="button"
+          onclick="jumpToTicket('${escapeHtml(item.id)}')"
+          class="w-full text-left p-2.5 rounded-xl border bg-amber-500/10 border-amber-300/45"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-white truncate">Support #${escapeHtml(ticketCode(item.id))} — ${escapeHtml(item.name || 'Player')}</span>
+            <span class="text-[10px] text-slate-500 shrink-0">${escapeHtml(timeAgo(item.created_at))}</span>
+          </div>
+          <div class="text-[11px] text-slate-300 truncate">${escapeHtml(item.concern || '')}</div>
+          <div class="text-[10px] text-amber-300 font-semibold mt-1">New support concern • ${escapeHtml(item.email || '')}</div>
+        </button>
+      `).join('');
+
+      const withdrawalHtml = pending.slice(0, 10).map(item => `
         <button
           type="button"
           onclick="jumpToRequest('${escapeHtml(item.id)}')"
@@ -1057,6 +1114,8 @@
           </div>
         </button>
       `).join('');
+
+      listEl.innerHTML = ticketHtml + withdrawalHtml;
     }
 
     function renderAnnouncements() {
@@ -1147,7 +1206,7 @@
       el.innerHTML = list.map(item => {
         const done = item.status === 'done';
         return `
-          <div class="p-3.5 rounded-xl bg-obsidian-950/90 border ${done ? 'border-white/10' : 'border-champagne-300/55'} space-y-2">
+          <div id="ticket-card-${escapeHtml(item.id)}" class="p-3.5 rounded-xl bg-obsidian-950/90 border ${done ? 'border-white/10' : 'border-champagne-300/55'} space-y-2">
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
