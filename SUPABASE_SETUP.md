@@ -138,7 +138,7 @@ supabase functions deploy balance --no-verify-jwt --project-ref lfvsxfwwhmvqisyr
    **Approve SOL Payout** in the admin panel, then the worker sends it. The history shows
    **Success** with the transaction signature. Open the signature on `explorer.solana.com`
    (it adds `?cluster=devnet`).
-   The worker runs from pg_cron every 20 seconds:
+   The worker runs from pg_cron every 20 seconds (up to 20 due payouts per run, sent in order; timeout 120000 ms so a queue can finish):
    `select cron.schedule('process-sol-payouts', '20 seconds', $$select net.http_post(...)`
    posting `{"action":"process_pending"}` to `auto-payout-solana`.
 

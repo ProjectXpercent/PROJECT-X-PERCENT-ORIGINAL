@@ -12,8 +12,9 @@
 //        - Under 150 PHP: send_after = now() + 20 seconds (short pending wait).
 //        - 150 PHP or more: held (send_after is null) for admin review.
 //   4. A scheduled tick (action "process_pending", called by pg_cron every
-//      20 seconds) claims due rows with claim_due_solana_payouts, sends the SOL
-//      with SystemProgram.transfer and waits for confirmation.
+//      20 seconds) claims up to 20 due rows with claim_due_solana_payouts,
+//      sends the SOL one by one in order (oldest due first) with
+//      SystemProgram.transfer, and waits for confirmation.
 //   5. On success, call complete_solana_payout (status "completed", tx signature).
 //      On failure, call fail_solana_payout (status "failed", money goes back).
 //
@@ -250,8 +251,10 @@ Deno.serve(async (req) => {
     const sender = loadHotWallet();
     if (!sender) return json({ error: 'solana_not_configured' }, 500);
 
+    // Claim up to 20 due payouts per run. Rows are sent one by one, in order
+    // (oldest send_after first), so a burst of requests is a clean queue.
     const { data: dueRows, error: claimError } = await db.rpc('claim_due_solana_payouts', {
-      p_limit: 5,
+      p_limit: 20,
     });
     if (claimError) {
       console.error('claim_due_solana_payouts failed:', claimError.message);
@@ -429,6 +432,6 @@ Deno.serve(async (req) => {
     balancePhp: Number(info.balancePhp ?? 0),
     message: manualReview
       ? 'Withdrawal request sent. It is held for admin review.'
-      : 'Withdrawal request sent. Your SOL will be sent in about 20 seconds.',
+      : 'Withdrawal request sent. Your SOL will be sent shortly. If many requests arrive at once, they are sent in order.',
   });
 });

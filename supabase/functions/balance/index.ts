@@ -236,7 +236,7 @@ Deno.serve(async (req) => {
           title: `Withdrawal ₱${money(row.amount_php)} is pending`,
           body: row.manual_review
             ? 'Your request is waiting for admin review.'
-            : 'Your SOL will be sent in about 20 seconds.',
+            : 'Your SOL will be sent shortly. If many requests arrive at once, they are sent in order.',
           time: row.created_at,
         });
         continue;
