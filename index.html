@@ -3506,6 +3506,13 @@
         stopBackingMelodyLoop();
         resetBackingTrackToStart();
         flappyPrevTime = performance.now();
+        flappyOutOfLivesNotified = false;
+        if (flappyLives <= 0) {
+          flappyRunning = false;
+          flappyAwaitTap = false;
+          flappyOver = true;
+          document.getElementById('flappyStatusLabel').textContent = 'Out of Lives';
+        }
       } else {
         flappyRunning = false;
         flappyPrevTime = null;
@@ -4239,6 +4246,19 @@
 
       document.getElementById('flappyBestDisplay').textContent = String(appState.flappyBest || 0);
       updateFlappyLivesDisplay();
+      // Reload or re-enter with 0 lives: show the Out of Lives screen again.
+      if (appState.loggedIn && appState.activeGame === 'flappy' && flappyLives <= 0 && !flappyRunning && !flappyOutOfLivesNotified) {
+        flappyOutOfLivesNotified = true;
+        flappyOver = true;
+        const lbl = document.getElementById('flappyStatusLabel');
+        if (lbl) lbl.textContent = 'Out of Lives';
+        setTimeout(() => {
+          const ov = document.getElementById('gameAdOverlay');
+          if (ov && ov.classList.contains('hidden') && appState.activeGame === 'flappy' && flappyLives <= 0) {
+            showGameOverAd('flappy', flappyScore, appState.flappyBest || flappyScore, false);
+          }
+        }, 150);
+      }
       renderLeaderboard();
       document.getElementById('pianoBestDisplay').textContent = String(appState.pianoBest || 0);
       document.getElementById('muteToggleBtn').textContent = appState.muted ? 'Unmute' : 'Mute';
@@ -4800,7 +4820,29 @@
     let flappyOver = false;
     let flappyAwaitTap = false;
     const FLAPPY_MAX_LIVES = 3;
-    let flappyLives = FLAPPY_MAX_LIVES;
+    const FLAPPY_LIVES_KEY = 'pxp_flappy_lives_v1';
+
+    // Lives are saved on the device so a page refresh cannot refill them.
+    function loadFlappyLives() {
+      try {
+        const raw = localStorage.getItem(FLAPPY_LIVES_KEY);
+        if (raw === null) return FLAPPY_MAX_LIVES;
+        const n = parseInt(raw, 10);
+        if (!Number.isFinite(n)) return FLAPPY_MAX_LIVES;
+        return Math.min(FLAPPY_MAX_LIVES, Math.max(0, n));
+      } catch (e) {
+        return FLAPPY_MAX_LIVES;
+      }
+    }
+
+    function saveFlappyLives() {
+      try {
+        localStorage.setItem(FLAPPY_LIVES_KEY, String(Math.max(0, flappyLives)));
+      } catch (e) {}
+    }
+
+    let flappyLives = loadFlappyLives();
+    let flappyOutOfLivesNotified = false;
     let flappySpawnTick = 0;
     let flappyWingTick = 0;
     let flappyGroundX = 0;
@@ -4872,6 +4914,7 @@
         const el = document.getElementById('flappyLivesDisplay');
         if (el) el.textContent = String(Math.max(0, flappyLives));
       } catch (e) {}
+      saveFlappyLives();
     }
 
     function resetFlappyRound() {
@@ -4886,7 +4929,7 @@
       };
       pipes = [];
       flappyScore = 0;
-      flappyLives = FLAPPY_MAX_LIVES;
+      // Do not refill lives here: only the rewarded video gives 3 lives back.
       updateFlappyLivesDisplay();
       clearRewardPreview();
       flappySpawnTick = F_SPAWN_INTERVAL - 40;
@@ -4927,7 +4970,9 @@
       syncFlappyCanvasSize();
       if (!flappyRunning) {
         // Out of lives: the bird cannot fly again until the video ad is watched.
-        if (flappyOver && flappyLives <= 0) {
+        if (flappyLives <= 0) {
+          flappyOver = true;
+          document.getElementById('flappyStatusLabel').textContent = 'Out of Lives';
           showGameOverAd('flappy', flappyScore, appState.flappyBest || flappyScore, false);
           return;
         }
@@ -5223,6 +5268,7 @@
     function reviveFlappyRound() {
       if (appState.activeGame !== 'flappy') return;
       flappyLives = FLAPPY_MAX_LIVES;
+      flappyOutOfLivesNotified = false;
       updateFlappyLivesDisplay();
       respawnFlappyBird(true);
     }
@@ -5262,6 +5308,7 @@
         return;
       }
       flappyLives = 0;
+      flappyOutOfLivesNotified = true;
       updateFlappyLivesDisplay();
       if (flappyScore > (appState.flappyBest || 0)) {
         appState.flappyBest = flappyScore;
@@ -6454,7 +6501,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=38').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=39').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
