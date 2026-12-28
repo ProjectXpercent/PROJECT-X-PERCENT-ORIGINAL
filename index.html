@@ -2191,6 +2191,7 @@
       backingMusicEnabled: true,
       selectedFinish: 'obsidian',
       flappyBest: 0,
+      flappyLives: 3,
       pianoBest: 0,
       muted: false,
       resellerProfile: null
@@ -2214,6 +2215,7 @@
         backingMusicEnabled: DEFAULT_STATE.backingMusicEnabled,
         selectedFinish: DEFAULT_STATE.selectedFinish,
         flappyBest: DEFAULT_STATE.flappyBest,
+        flappyLives: DEFAULT_STATE.flappyLives,
         pianoBest: DEFAULT_STATE.pianoBest,
         muted: DEFAULT_STATE.muted,
         resellerProfile: null
@@ -2234,6 +2236,7 @@
           backingMusicEnabled: parsed.backingMusicEnabled !== false,
           selectedFinish: ['obsidian', 'champagne', 'amber'].includes(parsed.selectedFinish) ? parsed.selectedFinish : 'obsidian',
           flappyBest: Number.isFinite(parsed.flappyBest) ? Math.max(0, parsed.flappyBest) : 0,
+          flappyLives: Number.isInteger(parsed.flappyLives) ? Math.min(3, Math.max(0, parsed.flappyLives)) : DEFAULT_STATE.flappyLives,
           pianoBest: Number.isFinite(parsed.pianoBest) ? Math.max(0, parsed.pianoBest) : 0,
           muted: parsed.muted === true,
           resellerProfile: parsed.resellerProfile && typeof parsed.resellerProfile === 'object' ? parsed.resellerProfile : null
@@ -2537,6 +2540,7 @@
         backingMusicEnabled: appState.backingMusicEnabled,
         selectedFinish: appState.selectedFinish,
         flappyBest: appState.flappyBest,
+        flappyLives: Math.min(3, Math.max(0, Number.isInteger(appState.flappyLives) ? appState.flappyLives : 3)),
         pianoBest: appState.pianoBest,
         muted: appState.muted,
         resellerProfile: appState.resellerProfile,
@@ -2605,10 +2609,16 @@
         backingMusicEnabled: data.backingMusicEnabled !== false,
         selectedFinish: ['obsidian', 'champagne', 'amber'].includes(data.selectedFinish) ? data.selectedFinish : 'obsidian',
         flappyBest: Number.isInteger(data.flappyBest) ? Math.max(0, data.flappyBest) : 0,
+        flappyLives: Number.isInteger(data.flappyLives) ? Math.min(3, Math.max(0, data.flappyLives)) : 3,
         pianoBest: Number.isInteger(data.pianoBest) ? Math.max(0, data.pianoBest) : 0,
         muted: data.muted === true,
         resellerProfile: data.resellerProfile && typeof data.resellerProfile === 'object' ? data.resellerProfile : null
       };
+
+      // The account's saved lives from the cloud win over the device cache.
+      flappyLives = appState.flappyLives;
+      flappyOutOfLivesNotified = false;
+      updateFlappyLivesDisplay();
 
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
@@ -3719,6 +3729,8 @@
     async function logoutUser() {
       flappyRunning = false;
       pianoRunning = false;
+      flappyLives = FLAPPY_MAX_LIVES;
+      updateFlappyLivesDisplay();
       stopBackingMelodyLoop();
       resetBackingTrackToStart();
       flappyPrevTime = null;
@@ -5180,6 +5192,12 @@
       } catch (e) {}
     }
 
+    // Saves the lives to the player's cloud profile, so every device sees the same count.
+    function persistFlappyLivesToCloud() {
+      appState.flappyLives = Math.min(FLAPPY_MAX_LIVES, Math.max(0, flappyLives));
+      saveAppState(false);
+    }
+
     let flappyLives = loadFlappyLives();
     let flappyOutOfLivesNotified = false;
     let flappyView = 'home';
@@ -5651,6 +5669,7 @@
       flappyLives = FLAPPY_MAX_LIVES;
       flappyOutOfLivesNotified = false;
       updateFlappyLivesDisplay();
+      persistFlappyLivesToCloud();
       respawnFlappyBird(true);
     }
 
@@ -5684,6 +5703,7 @@
       if (flappyLives > 1) {
         flappyLives -= 1;
         updateFlappyLivesDisplay();
+        persistFlappyLivesToCloud();
         showToast('Lives left: ' + flappyLives);
         respawnFlappyBird(true);
         return;
@@ -5691,6 +5711,7 @@
       flappyLives = 0;
       flappyOutOfLivesNotified = true;
       updateFlappyLivesDisplay();
+      persistFlappyLivesToCloud();
       if (flappyScore > (appState.flappyBest || 0)) {
         appState.flappyBest = flappyScore;
         saveAppState();
@@ -6882,7 +6903,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=40').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=41').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
