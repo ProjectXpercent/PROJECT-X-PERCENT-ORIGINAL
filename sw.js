@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pxp-v36';
+const CACHE_NAME = 'pxp-v37';
 const ASSETS = [
   '/',
   '/index.html',

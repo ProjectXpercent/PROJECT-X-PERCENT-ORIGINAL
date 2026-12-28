@@ -1409,7 +1409,7 @@
         <span id="gameAdRewardLabel">▶ Watch Video to Continue</span>
       </button>
       <div class="grid grid-cols-2 gap-2">
-        <button type="button" onclick="retryGameFromAd()" class="btn-obsidian py-2 px-3 text-xs">Play Again</button>
+        <button id="gameAdPlayAgainBtn" type="button" onclick="retryGameFromAd()" class="btn-obsidian py-2 px-3 text-xs">Play Again</button>
         <button type="button" onclick="closeGameAd()" class="btn-obsidian py-2 px-3 text-xs">Close</button>
       </div>
     </div>
@@ -4647,6 +4647,7 @@
     let flappyScore = 0;
     let flappyRunning = false;
     let flappyOver = false;
+    let flappyAwaitTap = false;
     const FLAPPY_MAX_LIVES = 3;
     let flappyLives = FLAPPY_MAX_LIVES;
     let flappySpawnTick = 0;
@@ -4740,6 +4741,7 @@
       flappySpawnTick = F_SPAWN_INTERVAL - 40;
       flappyWingTick = 0;
       flappyOver = false;
+      flappyAwaitTap = false;
       flappyPopups = [];
       flappyPrevTime = performance.now();
       document.getElementById('pipeScoreDisplay').textContent = '0';
@@ -4773,8 +4775,22 @@
       unlockPianoAudio(false);
       syncFlappyCanvasSize();
       if (!flappyRunning) {
-        resetFlappyRound();
-        flappyRunning = true;
+        // Out of lives: the bird cannot fly again until the video ad is watched.
+        if (flappyOver && flappyLives <= 0) {
+          showGameOverAd('flappy', flappyScore, appState.flappyBest || flappyScore, false);
+          return;
+        }
+        if (flappyAwaitTap) {
+          // Revived bird waits for this first tap before it starts flying.
+          flappyAwaitTap = false;
+          flappyRunning = true;
+          flappyPrevTime = performance.now();
+          flappySpawnTick = F_SPAWN_INTERVAL - 40;
+          document.getElementById('flappyStatusLabel').textContent = 'Playing';
+        } else {
+          resetFlappyRound();
+          flappyRunning = true;
+        }
       }
       bird.vy = F_FLAP_VEL;
       playFlappySound('flap');
@@ -4962,6 +4978,8 @@
       if (hintEl) hintEl.classList.toggle('hidden', gameKey !== 'flappy');
       const rewardLabelEl = document.getElementById('gameAdRewardLabel');
       if (rewardLabelEl) rewardLabelEl.textContent = gameKey === 'flappy' ? '▶ Watch Video for 3 Lives' : '▶ Watch Video to Continue';
+      const playAgainBtn = document.getElementById('gameAdPlayAgainBtn');
+      if (playAgainBtn) playAgainBtn.classList.toggle('hidden', gameKey === 'flappy');
       if (scoreEl) scoreEl.textContent = String(score || 0);
       if (bestEl) bestEl.textContent = String(best || score || 0);
       overlay.classList.remove('hidden');
@@ -4982,6 +5000,11 @@
 
     function retryGameFromAd() {
       const gameKey = gameOverAdContext;
+      // Flappy Bird with 0 lives: the video ad must finish before playing again.
+      if (gameKey !== 'piano' && flappyLives <= 0) {
+        watchGameAdToContinue();
+        return;
+      }
       hideGameAdOverlay();
       if (gameKey === 'piano') {
         if (appState.activeGame === 'piano') startPianoRound();
@@ -5012,7 +5035,8 @@
     }
 
     // Puts the bird back at the start spot without changing the score.
-    function respawnFlappyBird() {
+    // With awaitTap, the bird waits for a tap before it starts flying.
+    function respawnFlappyBird(awaitTap) {
       if (appState.activeGame !== 'flappy') return;
       syncFlappyCanvasSize();
       const skyBottom = flappyCanvas.height - F_GROUND_H;
@@ -5020,11 +5044,13 @@
       bird.x = Math.min(78, Math.max(44, Math.round(flappyCanvas.width * 0.2)));
       bird.y = Math.max(36, Math.round(skyBottom * 0.44));
       bird.vy = 0;
-      flappyRunning = true;
       flappyOver = false;
+      flappyAwaitTap = !!awaitTap;
+      flappyRunning = !flappyAwaitTap;
       flappyPrevTime = performance.now();
       flappySpawnTick = F_SPAWN_INTERVAL - 40;
-      document.getElementById('flappyStatusLabel').textContent = 'Playing';
+      document.getElementById('flappyStatusLabel').textContent = flappyAwaitTap ? 'Tap to Start' : 'Playing';
+      markGameCanvasNeedsSync();
     }
 
     // Rewarded ad finished: bird gets 3 lives again and keeps the same score.
@@ -5032,7 +5058,7 @@
       if (appState.activeGame !== 'flappy') return;
       flappyLives = FLAPPY_MAX_LIVES;
       updateFlappyLivesDisplay();
-      respawnFlappyBird();
+      respawnFlappyBird(true);
     }
 
     function revivePianoRound() {
@@ -5066,7 +5092,7 @@
         flappyLives -= 1;
         updateFlappyLivesDisplay();
         showToast('Lives left: ' + flappyLives);
-        respawnFlappyBird();
+        respawnFlappyBird(true);
         return;
       }
       flappyLives = 0;
@@ -5267,11 +5293,11 @@
         fCtx.textAlign = 'center';
         fCtx.fillStyle = '#E8CFA0';
         fCtx.font = '700 22px "Cormorant Garamond", serif';
-        fCtx.fillText(flappyOver ? 'GAME OVER' : 'FLAPPY BIRD', flappyCanvas.width / 2, Math.round(skyBottom * 0.42));
+        fCtx.fillText(flappyOver ? 'GAME OVER' : (flappyAwaitTap ? 'TAP TO START' : 'FLAPPY BIRD'), flappyCanvas.width / 2, Math.round(skyBottom * 0.42));
         fCtx.fillStyle = '#F5F3EE';
         fCtx.font = '600 12px "Plus Jakarta Sans", sans-serif';
         fCtx.fillText(
-          flappyOver ? `Pipes: ${flappyScore}  •  Tap to Retry` : 'Tap to Flap & Start (+1 score / pipe)',
+          flappyOver ? `Pipes: ${flappyScore}  •  Tap to Retry` : (flappyAwaitTap ? 'Tap the screen to start flying' : 'Tap to Flap & Start (+1 score / pipe)'),
           flappyCanvas.width / 2,
           Math.round(skyBottom * 0.42) + 25
         );
@@ -6262,7 +6288,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=36').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=37').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
