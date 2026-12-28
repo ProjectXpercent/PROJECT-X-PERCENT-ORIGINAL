@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Signing in | PROJECT X PERCENT</title>
+  <style>
+    html, body { margin: 0; min-height: 100%; background: #0b0b0e; color: #f1f1f4; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 360px; margin: 0 auto; padding: 56px 20px; text-align: center; }
+    img { width: 72px; height: 72px; object-fit: cover; border-radius: 16px; border: 1px solid rgba(212, 175, 55, 0.4); background: #0b0b0e; }
+    h1 { margin: 16px 0 6px; font-size: 16px; letter-spacing: 0.18em; color: #d4af37; font-weight: 600; }
+    p { margin: 0; font-size: 13px; line-height: 1.6; color: #c7c7d1; }
+    a.btn { display: inline-block; margin-top: 20px; padding: 12px 22px; border-radius: 12px; background: #d4af37; color: #0b0b0e; font-weight: 700; font-size: 13px; text-decoration: none; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="./Project%20Xpercent%20Luxury%20Fragrance%20Emblem.png" alt="PROJECT X PERCENT">
+    <h1>PROJECT X PERCENT</h1>
+    <p id="status">Finishing Google sign-in...</p>
+    <a id="openApp" class="btn hidden" href="#">Open the app</a>
+  </main>
+  <script>
+    (function () {
+      // Some app builds turn the custom scheme link into
+      // https://projectxpercent.online/auth-callback?... . This page catches
+      // that link and hands the Google token back to the app.
+      var search = (location.search || '').replace(/^\?/, '');
+      var hash = (location.hash || '').replace(/^#/, '');
+      var params = new URLSearchParams(search || hash);
+      var status = document.getElementById('status');
+      var openApp = document.getElementById('openApp');
+      var idToken = params.get('id_token');
+      var error = params.get('error');
+      var state = params.get('state');
+      var deep = new URLSearchParams();
+      if (idToken) deep.set('id_token', idToken);
+      if (error) deep.set('error', error);
+      if (state) deep.set('state', state);
+      var url = 'projectxpercent://auth-callback' + (deep.toString() ? '?' + deep.toString() : '');
+      // Keep the token out of the address bar and the browser history.
+      try { history.replaceState(null, '', location.pathname); } catch (e) {}
+      if (!idToken && !error) {
+        status.textContent = 'No Google sign-in data was found. Open the app and tap "Continue with Google" again.';
+        return;
+      }
+      openApp.href = url;
+      openApp.classList.remove('hidden');
+      status.textContent = idToken
+        ? 'Google sign-in is done. Returning to the app...'
+        : 'Google sign-in was cancelled. Returning to the app...';
+      // Do not bounce back again if the app already opened this page once.
+      var bounced = false;
+      try { bounced = sessionStorage.getItem('pxp_auth_cb_bounced') === '1'; } catch (e) {}
+      if (!bounced) {
+        try { sessionStorage.setItem('pxp_auth_cb_bounced', '1'); } catch (e) {}
+        window.location.href = url;
+      }
+      setTimeout(function () {
+        try { sessionStorage.removeItem('pxp_auth_cb_bounced'); } catch (e) {}
+        status.textContent = 'If the app did not open, tap the button below.';
+      }, 2500);
+    })();
+  </script>
+</body>
+</html>

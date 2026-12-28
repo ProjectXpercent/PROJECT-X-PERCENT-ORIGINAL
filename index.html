@@ -2581,6 +2581,8 @@
     // the deep link scheme with the Google ID token.
     const FREEAPP_GOOGLE_STATE_KEY = 'pxp_google_oauth_state';
     const FREEAPP_DEEP_LINK_PREFIX = 'projectxpercent://auth-callback';
+    // Some app builds turn the custom scheme link into this https address.
+    const FREEAPP_DEEP_LINK_HTTPS_PREFIX = 'https://projectxpercent.online/auth-callback';
     const GOOGLE_OAUTH_CALLBACK = 'https://projectxpercent.online/oauth-callback.html';
 
     function hasFreeAppBridge() {
@@ -2648,7 +2650,7 @@
     // back here through projectxpercent://auth-callback.
     async function handleFreeAppAuthLink(url) {
       const link = String(url || '');
-      if (link.indexOf(FREEAPP_DEEP_LINK_PREFIX) !== 0) return;
+      if (link.indexOf(FREEAPP_DEEP_LINK_PREFIX) !== 0 && link.indexOf(FREEAPP_DEEP_LINK_HTTPS_PREFIX) !== 0) return;
       const queryStart = link.indexOf('?');
       const raw = queryStart === -1 ? '' : link.slice(queryStart + 1).split('#')[0];
       const params = new URLSearchParams(raw);
@@ -6100,7 +6102,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=31').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=32').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
