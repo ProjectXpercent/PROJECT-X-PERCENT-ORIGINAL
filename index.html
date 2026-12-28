@@ -4755,11 +4755,65 @@
     }
 
     const ADSENSE_AD_SLOT = ''; // Optional: paste an AdSense display ad unit slot ID here.
+    // AdMob (only inside the freehtmltoapk APK). Leave empty to use the IDs
+    // pasted in the builder's ads step.
+    const ADMOB_REWARDED_UNIT = '';
+    const ADMOB_INTERSTITIAL_UNIT = '';
+    let admobPreloaded = false;
     let gameOverInlineAdRequested = false;
     let bannerAdRequested = false;
     let gameOverAdContext = '';
     let gameAdApiReady = false;
     let rewardAdBreakStarted = false;
+
+    // AdMob helpers for the APK (window.FreeApp.ads). The website keeps AdSense.
+    function freeAppAds() {
+      try {
+        if (window.FreeApp && window.FreeApp.ads && typeof window.FreeApp.ads === 'object') return window.FreeApp.ads;
+      } catch (e) {}
+      return null;
+    }
+
+    function preloadAdmobAds() {
+      const ads = freeAppAds();
+      if (!ads || admobPreloaded) return;
+      admobPreloaded = true;
+      try {
+        if (typeof ads.loadInterstitial === 'function') ads.loadInterstitial(ADMOB_INTERSTITIAL_UNIT || undefined);
+      } catch (e) {}
+      try {
+        if (typeof ads.loadRewarded === 'function') ads.loadRewarded(ADMOB_REWARDED_UNIT || undefined);
+      } catch (e) {}
+    }
+
+    function reloadAdmobInterstitial() {
+      const ads = freeAppAds();
+      if (!ads || typeof ads.loadInterstitial !== 'function') return;
+      try { ads.loadInterstitial(ADMOB_INTERSTITIAL_UNIT || undefined); } catch (e) {}
+    }
+
+    function reloadAdmobRewarded() {
+      const ads = freeAppAds();
+      if (!ads || typeof ads.loadRewarded !== 'function') return;
+      try { ads.loadRewarded(ADMOB_REWARDED_UNIT || undefined); } catch (e) {}
+    }
+
+    // Shows the AdMob full-screen video ad when a round ends in the APK.
+    function showAdmobGameOverVideo() {
+      const ads = freeAppAds();
+      if (!ads || typeof ads.showInterstitial !== 'function') return false;
+      try {
+        if (typeof ads.isInterstitialLoaded === 'function' && !ads.isInterstitialLoaded()) {
+          reloadAdmobInterstitial();
+          return false;
+        }
+        ads.showInterstitial();
+        setTimeout(reloadAdmobInterstitial, 1500);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
 
     // Requests the in-page AdSense banner below the dashboard nav once.
     function requestBannerAd() {
@@ -4807,6 +4861,28 @@
 
     // Requests a rewarded video ad with timer. The player continues after watching.
     function requestRewardedContinueAd() {
+      const ads = freeAppAds();
+      if (ads && typeof ads.showRewarded === 'function') {
+        if (typeof ads.isRewardedLoaded === 'function' && !ads.isRewardedLoaded()) {
+          reloadAdmobRewarded();
+          showToast('Video ad is loading. Tap again in a moment.');
+          return;
+        }
+        Promise.resolve()
+          .then(() => ads.showRewarded())
+          .then((result) => {
+            if (result && result.ok) grantGameContinue();
+            else showToast('Watch the whole video to continue.');
+            reloadAdmobRewarded();
+          })
+          .catch((error) => {
+            const reason = String((error && (error.code || error.message)) || '');
+            if (/dismiss|cancel|close|skip/i.test(reason)) showToast('Watch the whole video to continue.');
+            else showToast('No video ad available right now. Try again in a moment.');
+            reloadAdmobRewarded();
+          });
+        return;
+      }
       if (typeof window.adBreak !== 'function' || !gameAdApiReady) {
         showToast('Video ad is not ready yet. Try again in a moment.');
         return;
@@ -4859,8 +4935,12 @@
       if (scoreEl) scoreEl.textContent = String(score || 0);
       if (bestEl) bestEl.textContent = String(best || score || 0);
       overlay.classList.remove('hidden');
-      requestGameOverInlineAd();
-      requestGameOverAdBreak(gameKey);
+      // In the APK: show the AdMob video ad at once when a round ends.
+      // On the website: keep the AdSense H5 game-over ad.
+      if (!showAdmobGameOverVideo()) {
+        requestGameOverInlineAd();
+        requestGameOverAdBreak(gameKey);
+      }
     }
 
     function hideGameAdOverlay() {
@@ -6120,6 +6200,9 @@
       }
     } catch (e) {}
     requestBannerAd();
+    // Preload the AdMob ads inside the APK (window.FreeApp.ads).
+    preloadAdmobAds();
+    window.addEventListener('freeappready', preloadAdmobAds, { once: true });
     syncFlappyCanvasSize();
     syncPianoCanvasSize();
     requestAnimationFrame(mainLoop);
@@ -6128,7 +6211,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=33').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=34').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
