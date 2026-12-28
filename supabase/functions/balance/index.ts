@@ -101,6 +101,26 @@ Deno.serve(async (req) => {
     return json({ balancePhp: Number(data ?? 0) });
   }
 
+  // Flappy Bird lives: 3 per round. A crash takes one off, and only the
+  // rewarded video refills them back to 3. The server holds the count.
+  if (body.action === 'lives') {
+    const { data, error } = await db.rpc('get_flappy_lives', { p_uid: user.localId });
+    if (error) return json({ error: 'lives_failed', detail: error.message }, 500);
+    return json({ ok: true, flappyLives: Number(data ?? 3) });
+  }
+
+  if (body.action === 'lose_life') {
+    const { data, error } = await db.rpc('lose_flappy_life', { p_uid: user.localId });
+    if (error) return json({ error: 'lives_failed', detail: error.message }, 500);
+    return json({ ok: true, flappyLives: Number(data ?? 0) });
+  }
+
+  if (body.action === 'refill_lives') {
+    const { data, error } = await db.rpc('refill_flappy_lives', { p_uid: user.localId });
+    if (error) return json({ error: 'lives_failed', detail: error.message }, 500);
+    return json({ ok: true, flappyLives: Number(data ?? 3) });
+  }
+
   // The player's referral link code plus the friends who signed up with it.
   if (body.action === 'referrals') {
     const { data: code, error: codeError } = await db.rpc('ensure_referral_code', {

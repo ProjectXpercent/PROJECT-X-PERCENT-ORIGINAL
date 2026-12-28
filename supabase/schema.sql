@@ -214,6 +214,92 @@ revoke all on function public.credit_balance(text, text, numeric, integer) from 
 grant execute on function public.credit_balance(text, text, numeric, integer) to service_role;
 
 -- ============================================================================
+-- Flappy Bird lives (3 per round; only the rewarded video refills them)
+-- The browser never writes this column directly: only the `balance` Edge
+-- Function (service role) changes it through these functions.
+-- ============================================================================
+alter table public.balances add column if not exists flappy_lives integer not null default 3;
+alter table public.balances drop constraint if exists balances_flappy_lives_check;
+alter table public.balances add constraint balances_flappy_lives_check
+  check (flappy_lives between 0 and 3);
+
+-- Creates the row if needed and returns the saved lives.
+create or replace function public.get_flappy_lives(p_uid text)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  lives integer;
+begin
+  insert into public.balances (firebase_uid, flappy_lives)
+  values (p_uid, 3)
+  on conflict (firebase_uid) do nothing;
+
+  select flappy_lives into lives from public.balances where firebase_uid = p_uid;
+  return coalesce(lives, 3);
+end;
+$$;
+
+revoke all on function public.get_flappy_lives(text) from public;
+revoke all on function public.get_flappy_lives(text) from anon, authenticated;
+grant execute on function public.get_flappy_lives(text) to service_role;
+
+-- Takes one life off. Never goes below 0. Returns the new count.
+create or replace function public.lose_flappy_life(p_uid text)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  lives integer;
+begin
+  insert into public.balances (firebase_uid, flappy_lives)
+  values (p_uid, 3)
+  on conflict (firebase_uid) do nothing;
+
+  update public.balances
+     set flappy_lives = greatest(flappy_lives - 1, 0),
+         updated_at = now()
+   where firebase_uid = p_uid
+  returning flappy_lives into lives;
+
+  return coalesce(lives, 0);
+end;
+$$;
+
+revoke all on function public.lose_flappy_life(text) from public;
+revoke all on function public.lose_flappy_life(text) from anon, authenticated;
+grant execute on function public.lose_flappy_life(text) to service_role;
+
+-- Rewarded video finished: gives 3 lives again. Returns the new count.
+create or replace function public.refill_flappy_lives(p_uid text)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  lives integer;
+begin
+  insert into public.balances (firebase_uid, flappy_lives)
+  values (p_uid, 3)
+  on conflict (firebase_uid) do update
+    set flappy_lives = 3,
+        updated_at = now()
+  returning flappy_lives into lives;
+
+  return coalesce(lives, 3);
+end;
+$$;
+
+revoke all on function public.refill_flappy_lives(text) from public;
+revoke all on function public.refill_flappy_lives(text) from anon, authenticated;
+grant execute on function public.refill_flappy_lives(text) to service_role;
+
+-- ============================================================================
 -- Withdrawal requests
 -- The browser sends a request through the `withdraw` Edge Function. The amount
 -- is taken off the balance at once. An admin approves (pays out) or rejects
