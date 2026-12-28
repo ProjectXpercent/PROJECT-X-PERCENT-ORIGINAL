@@ -506,6 +506,58 @@
       color: #E2E8F0;
     }
 
+    /* Flappy Bird game-over card follows the bright blue and gold menu. */
+    .game-over-card.flappy-over {
+      background: linear-gradient(170deg, #0D7FB8 0%, #053B66 100%);
+      border: 2px solid rgba(255, 255, 255, 0.35);
+    }
+
+    .game-over-card.flappy-over .go-eyebrow {
+      color: #FFD75E;
+    }
+
+    .game-over-card.flappy-over .go-badge {
+      color: #FFD75E;
+      background: radial-gradient(circle at 35% 30%, rgba(255, 215, 94, 0.28), rgba(255, 215, 94, 0.06));
+      border-color: rgba(255, 215, 94, 0.6);
+    }
+
+    .game-over-card.flappy-over .go-chip {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .game-over-card.flappy-over .go-chip span {
+      color: #C9EBFC;
+    }
+
+    .game-over-card.flappy-over .go-chip strong {
+      color: #FFE45C;
+    }
+
+    .game-over-card.flappy-over .go-hint {
+      color: #E4F6FF;
+    }
+
+    .game-over-card.flappy-over .go-primary {
+      background: linear-gradient(180deg, #FFE45C 0%, #FFC21A 100%);
+      border: 2px solid #FFF7CC;
+      color: #2B1A00;
+      box-shadow: 0 6px 0 #B86E00;
+      text-transform: none;
+      letter-spacing: 0.02em;
+    }
+
+    .game-over-card.flappy-over .go-secondary {
+      background: #E8F5FC;
+      color: #06345A;
+      border: 1.5px solid rgba(11, 107, 168, 0.35);
+    }
+
+    .game-over-card.flappy-over .go-close {
+      color: #CFEAF8;
+    }
+
     /* ===== Flappy Bird page (own dashboard + game view) ===== */
     .game-mode #view-game.game-fullscreen.flappy-mode {
       background:
@@ -876,11 +928,11 @@
       right: 10px;
       z-index: 5;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 6px;
       flex: 0 0 auto;
       min-width: 0;
-      overflow: hidden;
       pointer-events: none;
     }
 
@@ -919,6 +971,7 @@
     }
 
     .flappy-pill strong {
+      display: inline-block;
       font-size: 14px;
       font-weight: 900;
       letter-spacing: 0;
@@ -927,6 +980,27 @@
 
     .flappy-pill-lives strong {
       color: #C81E1E;
+    }
+
+    .flappy-pill-balance {
+      background: linear-gradient(180deg, #FFE88C 0%, #FFC52E 100%);
+      border-color: #FFF3C4;
+      color: #5A3B00;
+      box-shadow: 0 6px 12px -10px rgba(2, 26, 44, 0.8);
+    }
+
+    .flappy-pill-balance strong {
+      color: #2E1E00;
+    }
+
+    .flappy-pill-balance strong.balance-bump {
+      animation: balanceBumpPill 320ms ease-out;
+    }
+
+    @keyframes balanceBumpPill {
+      0% { transform: scale(1); color: #2E1E00; }
+      45% { transform: scale(1.18); color: #047857; }
+      100% { transform: scale(1); color: #2E1E00; }
     }
 
     .game-mode #flappyGame > canvas {
@@ -1779,6 +1853,7 @@
               <button type="button" onclick="openFlappyHome()" class="flappy-pill-btn" aria-label="Back to Flappy Bird menu">
                 ← Menu
               </button>
+              <span class="flappy-pill flappy-pill-balance">Balance <strong id="flappyGameBalanceDisplay" class="tabular-nums-strict">₱0</strong></span>
               <span class="flappy-pill">Pipes <strong id="pipeScoreDisplay" class="tabular-nums-strict">0</strong></span>
               <span class="flappy-pill">Best <strong id="flappyGameBestDisplay" class="tabular-nums-strict">0</strong></span>
               <span class="flappy-pill flappy-pill-lives">Lives <strong id="flappyGameLivesDisplay" class="tabular-nums-strict">3</strong></span>
@@ -3098,6 +3173,8 @@
       document.getElementById('gameBalanceDisplay').textContent = formattedBalance;
       const flappyBalanceEl = document.getElementById('flappyBalanceDisplay');
       if (flappyBalanceEl) flappyBalanceEl.textContent = formattedBalance;
+      const flappyGameBalanceEl = document.getElementById('flappyGameBalanceDisplay');
+      if (flappyGameBalanceEl) flappyGameBalanceEl.textContent = formattedBalance;
       document.getElementById('modalBalanceText').textContent = formattedBalance;
     }
 
@@ -3115,7 +3192,7 @@
     }
 
     function bumpBalanceDisplay() {
-      ['balanceDisplay', 'gameBalanceDisplay'].forEach(id => {
+      ['balanceDisplay', 'gameBalanceDisplay', 'flappyBalanceDisplay', 'flappyGameBalanceDisplay'].forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
         el.classList.remove('balance-bump');
@@ -5309,6 +5386,10 @@
     const FRAME_MS = 1000 / 60;
     const MAX_STEP_SCALE = 1.75;
 
+    // The game is drawn in a fixed-height world (640 units). The canvas keeps
+    // its real screen shape, and the whole world scales by one factor so the
+    // bird, pipes and ground never stretch on tall or short screens.
+    const F_WORLD_H = 640;
     const F_GROUND_H = 52;
     const F_GRAVITY = 0.30;
     const F_FLAP_VEL = -5.8;
@@ -5347,6 +5428,8 @@
       } catch (e) {}
     }
 
+    let flappyScale = 1;
+    let flappyWorldW = 390;
     let flappyLives = loadFlappyLives();
     let flappyOutOfLivesNotified = false;
     let flappyLivesLoading = null;
@@ -5439,16 +5522,21 @@
       try {
         const rect = flappyCanvas.getBoundingClientRect();
         const w = Math.max(280, Math.round(rect.width || 390));
-        const h = Math.max(180, Math.round(rect.height || 316));
+        const h = Math.max(180, Math.round(rect.height || 640));
         if (flappyCanvas.width !== w || flappyCanvas.height !== h) {
-          const oldW = flappyCanvas.width || w;
+          const oldWorldW = flappyWorldW || 390;
           flappyCanvas.width = w;
           flappyCanvas.height = h;
-          bird.x = Math.min(78, Math.max(44, Math.round(w * 0.2)));
-          if (oldW > 0 && oldW !== w) {
-            const s = w / oldW;
+          flappyScale = h / F_WORLD_H;
+          flappyWorldW = w / flappyScale;
+          if (oldWorldW > 0) {
+            const s = flappyWorldW / oldWorldW;
             pipes.forEach((p) => { p.x *= s; });
           }
+          bird.x = Math.min(78, Math.max(44, Math.round(flappyWorldW * 0.2)));
+        } else if (!flappyScale) {
+          flappyScale = h / F_WORLD_H;
+          flappyWorldW = w / flappyScale;
         }
       } catch (e) {}
     }
@@ -5538,9 +5626,9 @@
 
     function resetFlappyRound() {
       syncFlappyCanvasSize();
-      const skyBottom = flappyCanvas.height - F_GROUND_H;
+      const skyBottom = F_WORLD_H - F_GROUND_H;
       bird = {
-        x: Math.min(78, Math.max(44, Math.round(flappyCanvas.width * 0.2))),
+        x: Math.min(78, Math.max(44, Math.round(flappyWorldW * 0.2))),
         y: Math.max(36, Math.round(skyBottom * 0.44)),
         vy: 0,
         w: 34,
@@ -5791,6 +5879,8 @@
       const overlay = document.getElementById('gameAdOverlay');
       if (!overlay) return;
       gameOverAdContext = gameKey;
+      const cardEl = overlay.querySelector('.game-over-card');
+      if (cardEl) cardEl.classList.toggle('flappy-over', gameKey === 'flappy');
       const nameEl = document.getElementById('gameAdGameName');
       const titleEl = document.getElementById('gameAdTitle');
       const scoreEl = document.getElementById('gameAdScore');
@@ -5869,9 +5959,9 @@
     function respawnFlappyBird(awaitTap) {
       if (appState.activeGame !== 'flappy') return;
       syncFlappyCanvasSize();
-      const skyBottom = flappyCanvas.height - F_GROUND_H;
+      const skyBottom = F_WORLD_H - F_GROUND_H;
       pipes = [];
-      bird.x = Math.min(78, Math.max(44, Math.round(flappyCanvas.width * 0.2)));
+      bird.x = Math.min(78, Math.max(44, Math.round(flappyWorldW * 0.2)));
       bird.y = Math.max(36, Math.round(skyBottom * 0.44));
       bird.vy = 0;
       flappyOver = false;
@@ -5944,7 +6034,7 @@
 
     function stepFlappy(stepScale) {
       if (!flappyRunning || stepScale <= 0) return;
-      const skyBottom = flappyCanvas.height - F_GROUND_H;
+      const skyBottom = F_WORLD_H - F_GROUND_H;
 
       flappyWingTick += stepScale;
       flappySpawnTick += stepScale;
@@ -5970,7 +6060,7 @@
         const maxTop = Math.max(minTop, skyBottom - pipeGap - 24);
         const topH = minTop + Math.random() * (maxTop - minTop);
         pipes.push({
-          x: flappyCanvas.width + 8,
+          x: flappyWorldW + 8,
           w: F_PIPE_W,
           topH,
           gap: pipeGap,
@@ -6019,14 +6109,30 @@
       }
     }
 
+    // Draws an image over a box without stretching it (crops the extra part).
+    function drawSpriteCover(img, dx, dy, dw, dh) {
+      const iw = img.naturalWidth || img.width;
+      const ih = img.naturalHeight || img.height;
+      if (!iw || !ih) return;
+      const cover = Math.max(dw / iw, dh / ih);
+      const sw = dw / cover;
+      const sh = dh / cover;
+      const sx = (iw - sw) / 2;
+      const sy = (ih - sh) / 2;
+      fCtx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+    }
+
     function drawFlappyFrame() {
-      const skyBottom = flappyCanvas.height - F_GROUND_H;
+      const W = flappyWorldW || 390;
+      const skyBottom = F_WORLD_H - F_GROUND_H;
+      fCtx.setTransform(1, 0, 0, 1, 0, 0);
       fCtx.clearRect(0, 0, flappyCanvas.width, flappyCanvas.height);
+      fCtx.setTransform(flappyScale || 1, 0, 0, flappyScale || 1, 0, 0);
 
       fCtx.fillStyle = '#4EC0CA';
-      fCtx.fillRect(0, 0, flappyCanvas.width, skyBottom);
+      fCtx.fillRect(0, 0, W, skyBottom);
       if (sprites.loaded.bg) {
-        try { fCtx.drawImage(sprites.bg, 0, 0, flappyCanvas.width, skyBottom); } catch (e) {}
+        try { drawSpriteCover(sprites.bg, 0, 0, W, skyBottom); } catch (e) {}
       }
 
       for (let i = 0; i < pipes.length; i++) {
@@ -6065,12 +6171,12 @@
       }
 
       fCtx.fillStyle = '#DED895';
-      fCtx.fillRect(0, skyBottom, flappyCanvas.width, F_GROUND_H);
+      fCtx.fillRect(0, skyBottom, W, F_GROUND_H);
       fCtx.fillStyle = '#73BF2E';
-      fCtx.fillRect(0, skyBottom, flappyCanvas.width, 11);
+      fCtx.fillRect(0, skyBottom, W, 11);
       if (sprites.loaded.base) {
         try {
-          for (let x = flappyGroundX; x < flappyCanvas.width + 48; x += 48) {
+          for (let x = flappyGroundX; x < W + 48; x += 48) {
             fCtx.drawImage(sprites.base, x, skyBottom, 48, F_GROUND_H);
           }
         } catch (e) {}
@@ -6124,20 +6230,21 @@
       if (!flappyRunning) {
         fCtx.save();
         fCtx.fillStyle = 'rgba(11, 13, 16, 0.56)';
-        fCtx.fillRect(0, 0, flappyCanvas.width, skyBottom);
+        fCtx.fillRect(0, 0, W, skyBottom);
         fCtx.textAlign = 'center';
-        fCtx.fillStyle = '#E8CFA0';
-        fCtx.font = '700 22px "Cormorant Garamond", serif';
-        fCtx.fillText(flappyOver ? 'GAME OVER' : (flappyAwaitTap ? 'TAP TO START' : 'FLAPPY BIRD'), flappyCanvas.width / 2, Math.round(skyBottom * 0.42));
+        fCtx.fillStyle = '#FFD75E';
+        fCtx.font = '800 30px "Plus Jakarta Sans", sans-serif';
+        fCtx.fillText(flappyOver ? 'GAME OVER' : (flappyAwaitTap ? 'TAP TO START' : 'FLAPPY BIRD'), W / 2, Math.round(skyBottom * 0.42));
         fCtx.fillStyle = '#F5F3EE';
-        fCtx.font = '600 12px "Plus Jakarta Sans", sans-serif';
+        fCtx.font = '600 15px "Plus Jakarta Sans", sans-serif';
         fCtx.fillText(
           flappyOver ? `Pipes: ${flappyScore}  •  Tap to Retry` : (flappyAwaitTap ? 'Tap the screen to start flying' : 'Tap to Flap & Start (+1 score / pipe)'),
-          flappyCanvas.width / 2,
-          Math.round(skyBottom * 0.42) + 25
+          W / 2,
+          Math.round(skyBottom * 0.42) + 32
         );
         fCtx.restore();
       }
+      fCtx.setTransform(1, 0, 0, 1, 0, 0);
     }
 
     // =========================================================================
@@ -7123,7 +7230,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=45').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=46').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
