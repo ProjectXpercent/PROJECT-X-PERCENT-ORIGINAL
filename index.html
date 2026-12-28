@@ -2574,6 +2574,13 @@
       return !!(window.WebToApkAuth && typeof window.WebToApkAuth.signInWithGoogle === 'function');
     }
 
+    // The freehtmltoapk APK exposes window.FreeApp through its JavaScript
+    // bridge. Inside that WebView a popup cannot open, so Google sign-in must
+    // leave the page and come back through the app's deep link scheme.
+    function hasFreeAppBridge() {
+      return Boolean(window.FreeApp);
+    }
+
     // Google blocks OAuth inside an app's built-in WebView. The phone's Google
     // accounts also live in the real browser, so the sign-in must run there.
     function isEmbeddedWebView() {
@@ -2843,10 +2850,11 @@
       button.classList.add('opacity-60');
 
       const nativeApp = hasNativeGoogleBridge();
+      const freeApp = hasFreeAppBridge();
       document.getElementById('googleWebViewNotice').classList.add('hidden');
       hideGoogleAppNotice();
 
-      if (!nativeApp && isEmbeddedWebView()) {
+      if (!nativeApp && !freeApp && isEmbeddedWebView()) {
         button.disabled = false;
         button.classList.remove('opacity-60');
         showGoogleWebViewNotice();
@@ -2858,6 +2866,13 @@
         // Inside the AppMint app, use the phone's own Google account picker.
         if (nativeApp) {
           await signInWithNativeGoogle();
+          return;
+        }
+        // Inside the freehtmltoapk APK, open Google in the app's own window
+        // and return to this page with the result. The result is handled by
+        // firebaseAuth.getRedirectResult() when the page loads again.
+        if (freeApp) {
+          await firebaseAuth.signInWithRedirect(provider);
           return;
         }
         // Ask Google directly first. This keeps the whole sign-in on this
@@ -2902,6 +2917,10 @@
           showNativeGoogleError(error);
           return;
         }
+        if (freeApp) {
+          showGoogleSignInError(error);
+          return;
+        }
         if (!error.code && error.message) {
           showNativeGoogleError(error);
           return;
@@ -2937,6 +2956,11 @@
       }
       if (/missing initial state|sessionStorage/i.test(error.message || '')) {
         showToast('Google sign-in lost its state in this browser. Clear this site\'s data, then try again, or open the site in Chrome.', 6000);
+        return;
+      }
+      if (/disallowed_useragent|webview|blocked.*user agent/i.test(error.message || '')) {
+        showGoogleWebViewNotice();
+        showGoogleAppNotice('Google blocks Google sign-in inside the app\'s built-in browser. Open the site in Chrome with the button below, or sign in with your email and password.');
         return;
       }
       showToast(authErrorMessage(error));
@@ -5917,7 +5941,10 @@
       });
     });
     loadGoogleGis().catch(() => {});
-    firebaseAuth.getRedirectResult().catch(showGoogleSignInError);
+    // Handles the result of the APK redirect sign-in (window.FreeApp).
+    firebaseAuth.getRedirectResult().then(result => {
+      if (result && result.user) recordPlatformUser(result.user);
+    }).catch(showGoogleSignInError);
     // Preload AdSense H5 game ads so the game-over ad can show at once.
     try {
       if (typeof window.adConfig === 'function') {
@@ -5937,7 +5964,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=29').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=30').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
