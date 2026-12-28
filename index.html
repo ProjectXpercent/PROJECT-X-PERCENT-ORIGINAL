@@ -369,6 +369,145 @@
       z-index: 95;
     }
 
+    .game-over-card {
+      position: relative;
+      padding: 26px 20px 18px;
+      border-radius: 24px;
+      background: linear-gradient(170deg, #171c27 0%, #0b0e14 100%);
+      border: 1px solid rgba(212, 175, 55, 0.42);
+      box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.92), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      overflow: hidden;
+    }
+
+    .game-over-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 18%;
+      right: 18%;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, #F3DFB5, transparent);
+    }
+
+    .go-badge {
+      width: 52px;
+      height: 52px;
+      margin: 0 auto 12px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #F3DFB5;
+      background: radial-gradient(circle at 35% 30%, rgba(243, 223, 181, 0.22), rgba(243, 223, 181, 0.04));
+      border: 1px solid rgba(243, 223, 181, 0.4);
+    }
+
+    .go-eyebrow {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--champagne-300, #E8CFA0);
+    }
+
+    .go-title {
+      font-size: 28px;
+      line-height: 1.15;
+      font-weight: 700;
+      color: #FFFFFF;
+      margin-top: 2px;
+    }
+
+    .go-scores {
+      display: flex;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .go-chip {
+      flex: 1;
+      padding: 10px 8px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .go-chip span {
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #94A3B8;
+    }
+
+    .go-chip strong {
+      font-size: 22px;
+      line-height: 1.15;
+      font-weight: 700;
+      color: #F3DFB5;
+    }
+
+    .go-hint {
+      margin-top: 14px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #CBD5E1;
+    }
+
+    .game-ad-slot {
+      margin-top: 12px;
+      border-radius: 12px;
+      overflow: hidden;
+      background: transparent;
+    }
+
+    .game-ad-slot.is-filled {
+      padding: 4px;
+      background: rgba(11, 14, 20, 0.75);
+      border: 1px solid rgba(212, 175, 55, 0.15);
+    }
+
+    .go-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .go-primary {
+      width: 100%;
+      padding: 14px 12px;
+      font-size: 12.5px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      border-radius: 14px;
+      box-shadow: 0 10px 24px -10px rgba(212, 175, 55, 0.75);
+    }
+
+    .go-secondary {
+      width: 100%;
+      padding: 11px 12px;
+      font-size: 12.5px;
+      border-radius: 14px;
+    }
+
+    .go-close {
+      width: 100%;
+      padding: 6px 0 2px;
+      background: transparent;
+      border: 0;
+      color: #94A3B8;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+    }
+
+    .go-close:active {
+      color: #E2E8F0;
+    }
+
     .lux-card {
       background: linear-gradient(165deg, rgba(22, 27, 37, 0.92) 0%, rgba(12, 15, 21, 0.96) 100%);
       backdrop-filter: blur(8px);
@@ -1391,26 +1530,38 @@
     </section>
   <!-- Game-over screen with Google AdSense (Flappy Bird and Piano Tiles) -->
   <div id="gameAdOverlay" class="fixed inset-0 z-[95] hidden bg-black/80 flex items-center justify-center p-4">
-    <div class="lux-card w-full max-w-[360px] p-4 space-y-3 text-center">
-      <div>
-        <p id="gameAdGameName" class="text-[10px] font-semibold uppercase tracking-[0.2em] text-champagne-300">Flappy Bird</p>
-        <h3 id="gameAdTitle" class="font-editorial text-2xl font-bold text-white leading-tight">Game Over</h3>
-        <p class="text-xs text-slate-300 pt-0.5">Score: <strong id="gameAdScore" class="text-champagne-300 tabular-nums-strict">0</strong> • Best: <strong id="gameAdBest" class="text-champagne-300 tabular-nums-strict">0</strong></p>
-        <p id="gameAdHint" class="text-[11px] text-slate-400 pt-1 hidden">Watch a video to get 3 lives again.</p>
+    <div class="game-over-card w-full max-w-[340px] text-center">
+      <div class="go-badge" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+        </svg>
       </div>
-      <div id="gameAdSlot" class="w-full min-h-[50px] overflow-hidden rounded-lg bg-obsidian-950/75 border border-champagne-300/15 flex items-center justify-center">
+      <p id="gameAdGameName" class="go-eyebrow">Flappy Bird</p>
+      <h3 id="gameAdTitle" class="go-title font-editorial">Game Over</h3>
+      <div class="go-scores">
+        <div class="go-chip">
+          <span>Score</span>
+          <strong id="gameAdScore" class="tabular-nums-strict">0</strong>
+        </div>
+        <div class="go-chip">
+          <span>Best</span>
+          <strong id="gameAdBest" class="tabular-nums-strict">0</strong>
+        </div>
+      </div>
+      <p id="gameAdHint" class="go-hint hidden">Watch a short video to get 3 lives again. Your score stays.</p>
+      <div id="gameAdSlot" class="game-ad-slot">
         <ins class="adsbygoogle"
-             style="display:block;width:100%;min-height:50px"
+             style="display:block;width:100%"
              data-ad-client="ca-pub-3699150158134960"
              data-ad-format="auto"
              data-full-width-responsive="true"></ins>
       </div>
-      <button id="gameAdRewardBtn" type="button" onclick="watchGameAdToContinue()" class="btn-champagne w-full py-2.5 px-3 text-xs uppercase tracking-wider">
-        <span id="gameAdRewardLabel">▶ Watch Video to Continue</span>
-      </button>
-      <div class="grid grid-cols-2 gap-2">
-        <button id="gameAdPlayAgainBtn" type="button" onclick="retryGameFromAd()" class="btn-obsidian py-2 px-3 text-xs">Play Again</button>
-        <button type="button" onclick="closeGameAd()" class="btn-obsidian py-2 px-3 text-xs">Close</button>
+      <div class="go-actions">
+        <button id="gameAdRewardBtn" type="button" onclick="watchGameAdToContinue()" class="btn-champagne go-primary">
+          <span id="gameAdRewardLabel">▶ Watch Video to Continue</span>
+        </button>
+        <button id="gameAdPlayAgainBtn" type="button" onclick="retryGameFromAd()" class="btn-obsidian go-secondary">Play Again</button>
+        <button type="button" onclick="closeGameAd()" class="go-close">Close</button>
       </div>
     </div>
   </div>
@@ -4879,6 +5030,14 @@
         if (ADSENSE_AD_SLOT) ins.setAttribute('data-ad-slot', ADSENSE_AD_SLOT);
         (window.adsbygoogle = window.adsbygoogle || []).push({});
       } catch (e) {}
+      // Show the framed box only when the ad really filled.
+      setTimeout(() => {
+        const box = document.getElementById('gameAdSlot');
+        const adEl = document.querySelector('#gameAdSlot .adsbygoogle');
+        if (!box || !adEl) return;
+        const filled = adEl.getAttribute('data-ad-status') === 'filled' || adEl.offsetHeight > 60;
+        box.classList.toggle('is-filled', filled);
+      }, 2500);
     }
 
     // Requests a full screen AdSense H5 video ad at the game-over transition.
@@ -4982,6 +5141,13 @@
       if (playAgainBtn) playAgainBtn.classList.toggle('hidden', gameKey === 'flappy');
       if (scoreEl) scoreEl.textContent = String(score || 0);
       if (bestEl) bestEl.textContent = String(best || score || 0);
+      // The AdSense inline box is empty inside the APK (AdMob handles ads there),
+      // so hide it to avoid a blank black box in the card.
+      const slotEl = document.getElementById('gameAdSlot');
+      if (slotEl) {
+        slotEl.classList.remove('is-filled');
+        slotEl.classList.toggle('hidden', !!freeAppAds());
+      }
       overlay.classList.remove('hidden');
       // In the APK: show the AdMob video ad at once when a round ends.
       // On the website: keep the AdSense H5 game-over ad.
@@ -6288,7 +6454,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=37').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=38').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
