@@ -836,25 +836,56 @@
       padding-bottom: 4px;
     }
 
+    #flappyHome.hidden {
+      display: none !important;
+    }
+
     .flappy-game.hidden {
       display: none;
     }
 
+    /* Gameplay fills the whole screen: no top bars, canvas under the HUD. */
+    .game-mode #view-game.game-fullscreen.flappy-playing {
+      padding: 0;
+      gap: 0;
+    }
+
+    .game-mode #view-game.game-fullscreen.flappy-playing > #gameFullscreenBar {
+      display: none;
+    }
+
+    .game-mode #view-game.game-fullscreen.flappy-playing > #panel-flappy:not(.hidden) {
+      padding: 0;
+      border-radius: 0;
+      gap: 0;
+    }
+
     .game-mode #flappyGame:not(.hidden) {
+      position: relative;
       display: flex;
       flex: 1 1 0;
       flex-direction: column;
-      gap: 6px;
       min-height: 0;
+      overflow: hidden;
     }
 
     .flappy-gamebar {
+      position: absolute;
+      top: calc(env(safe-area-inset-top) + 8px);
+      left: 10px;
+      right: 10px;
+      z-index: 5;
       display: flex;
       align-items: center;
       gap: 6px;
       flex: 0 0 auto;
       min-width: 0;
       overflow: hidden;
+      pointer-events: none;
+    }
+
+    .flappy-gamebar .flappy-pill-btn {
+      pointer-events: auto;
     }
 
     .flappy-pill-btn {
@@ -899,17 +930,22 @@
     }
 
     .game-mode #flappyGame > canvas {
-      flex: 1 1 0;
+      position: absolute;
+      inset: 0;
       width: 100%;
-      height: 1px;
+      height: 100%;
       min-height: 0;
-      border-radius: 14px;
-      border: 2px solid rgba(255, 255, 255, 0.9);
-      box-shadow: 0 14px 26px -18px rgba(6, 40, 55, 0.9);
+      border-radius: 0;
+      border: 0;
+      box-shadow: none;
     }
 
     .flappy-gamefoot {
-      flex: 0 0 auto;
+      position: absolute;
+      bottom: calc(env(safe-area-inset-bottom) + 10px);
+      left: 10px;
+      right: 10px;
+      z-index: 5;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -919,6 +955,7 @@
       font-weight: 700;
       color: #FFFFFF;
       text-shadow: 0 1px 2px rgba(0, 25, 45, 0.5);
+      pointer-events: none;
     }
 
     .flappy-status {
@@ -5465,6 +5502,8 @@
       const game = document.getElementById('flappyGame');
       if (home) home.classList.toggle('hidden', flappyView !== 'home');
       if (game) game.classList.toggle('hidden', flappyView !== 'game');
+      const viewEl = document.getElementById('view-game');
+      if (viewEl) viewEl.classList.toggle('flappy-playing', flappyView === 'game');
       flappyPrevTime = performance.now();
       if (flappyView === 'game') {
         markGameCanvasNeedsSync();
@@ -7084,7 +7123,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=44').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=45').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
