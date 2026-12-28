@@ -1146,6 +1146,7 @@
 
           <div class="flex items-center justify-between text-[11px] text-slate-400 pt-0.5">
             <span>Best: <strong id="flappyBestDisplay" class="text-champagne-300 tabular-nums-strict">0</strong></span>
+            <span>Lives: <strong id="flappyLivesDisplay" class="text-rose-400 tabular-nums-strict">3</strong></span>
             <span id="flappyStatusLabel" class="text-slate-300 font-medium">Ready</span>
           </div>
         </div>
@@ -1514,6 +1515,7 @@
         <p id="gameAdGameName" class="text-[10px] font-semibold uppercase tracking-[0.2em] text-champagne-300">Flappy Bird</p>
         <h3 id="gameAdTitle" class="font-editorial text-2xl font-bold text-white leading-tight">Game Over</h3>
         <p class="text-xs text-slate-300 pt-0.5">Score: <strong id="gameAdScore" class="text-champagne-300 tabular-nums-strict">0</strong> • Best: <strong id="gameAdBest" class="text-champagne-300 tabular-nums-strict">0</strong></p>
+        <p id="gameAdHint" class="text-[11px] text-slate-400 pt-1 hidden">Watch a video to get 3 lives again.</p>
       </div>
       <div id="gameAdSlot" class="w-full min-h-[50px] overflow-hidden rounded-lg bg-obsidian-950/75 border border-champagne-300/15 flex items-center justify-center">
         <ins class="adsbygoogle"
@@ -1523,7 +1525,7 @@
              data-full-width-responsive="true"></ins>
       </div>
       <button id="gameAdRewardBtn" type="button" onclick="watchGameAdToContinue()" class="btn-champagne w-full py-2.5 px-3 text-xs uppercase tracking-wider">
-        ▶ Watch Video to Continue
+        <span id="gameAdRewardLabel">▶ Watch Video to Continue</span>
       </button>
       <div class="grid grid-cols-2 gap-2">
         <button type="button" onclick="retryGameFromAd()" class="btn-obsidian py-2 px-3 text-xs">Play Again</button>
@@ -4074,6 +4076,7 @@
       document.getElementById('gameControls').classList.toggle('hidden', !isPlayingGame);
 
       document.getElementById('flappyBestDisplay').textContent = String(appState.flappyBest || 0);
+      updateFlappyLivesDisplay();
       renderLeaderboard();
       document.getElementById('pianoBestDisplay').textContent = String(appState.pianoBest || 0);
       document.getElementById('muteToggleBtn').textContent = appState.muted ? 'Unmute' : 'Mute';
@@ -4633,6 +4636,8 @@
     let flappyScore = 0;
     let flappyRunning = false;
     let flappyOver = false;
+    const FLAPPY_MAX_LIVES = 3;
+    let flappyLives = FLAPPY_MAX_LIVES;
     let flappySpawnTick = 0;
     let flappyWingTick = 0;
     let flappyGroundX = 0;
@@ -4698,6 +4703,14 @@
     loadSprite('birdUp', `${ASSET_BASE}/sprites/yellowbird-upflap.png`);
     loadSprite('birdDown', `${ASSET_BASE}/sprites/yellowbird-downflap.png`);
 
+    // Shows the remaining Flappy Bird lives (3 per round).
+    function updateFlappyLivesDisplay() {
+      try {
+        const el = document.getElementById('flappyLivesDisplay');
+        if (el) el.textContent = String(Math.max(0, flappyLives));
+      } catch (e) {}
+    }
+
     function resetFlappyRound() {
       syncFlappyCanvasSize();
       const skyBottom = flappyCanvas.height - F_GROUND_H;
@@ -4710,6 +4723,8 @@
       };
       pipes = [];
       flappyScore = 0;
+      flappyLives = FLAPPY_MAX_LIVES;
+      updateFlappyLivesDisplay();
       clearRewardPreview();
       flappySpawnTick = F_SPAWN_INTERVAL - 40;
       flappyWingTick = 0;
@@ -4931,13 +4946,19 @@
       const scoreEl = document.getElementById('gameAdScore');
       const bestEl = document.getElementById('gameAdBest');
       if (nameEl) nameEl.textContent = gameKey === 'piano' ? 'Piano Tiles' : 'Flappy Bird';
-      if (titleEl) titleEl.textContent = completed ? 'Song Completed' : 'Game Over';
+      if (titleEl) titleEl.textContent = completed ? 'Song Completed' : (gameKey === 'flappy' ? 'Out of Lives' : 'Game Over');
+      const hintEl = document.getElementById('gameAdHint');
+      if (hintEl) hintEl.classList.toggle('hidden', gameKey !== 'flappy');
+      const rewardLabelEl = document.getElementById('gameAdRewardLabel');
+      if (rewardLabelEl) rewardLabelEl.textContent = gameKey === 'flappy' ? '▶ Watch Video for 3 Lives' : '▶ Watch Video to Continue';
       if (scoreEl) scoreEl.textContent = String(score || 0);
       if (bestEl) bestEl.textContent = String(best || score || 0);
       overlay.classList.remove('hidden');
       // In the APK: show the AdMob video ad at once when a round ends.
       // On the website: keep the AdSense H5 game-over ad.
-      if (!showAdmobGameOverVideo()) {
+      // Flappy Bird now uses the rewarded video button (3 lives) instead of an
+      // automatic ad, so the player is not shown two ads in a row.
+      if (gameKey !== 'flappy' && !showAdmobGameOverVideo()) {
         requestGameOverInlineAd();
         requestGameOverAdBreak(gameKey);
       }
@@ -4979,7 +5000,8 @@
       }
     }
 
-    function reviveFlappyRound() {
+    // Puts the bird back at the start spot without changing the score.
+    function respawnFlappyBird() {
       if (appState.activeGame !== 'flappy') return;
       syncFlappyCanvasSize();
       const skyBottom = flappyCanvas.height - F_GROUND_H;
@@ -4992,6 +5014,14 @@
       flappyPrevTime = performance.now();
       flappySpawnTick = F_SPAWN_INTERVAL - 40;
       document.getElementById('flappyStatusLabel').textContent = 'Playing';
+    }
+
+    // Rewarded ad finished: bird gets 3 lives again and keeps the same score.
+    function reviveFlappyRound() {
+      if (appState.activeGame !== 'flappy') return;
+      flappyLives = FLAPPY_MAX_LIVES;
+      updateFlappyLivesDisplay();
+      respawnFlappyBird();
     }
 
     function revivePianoRound() {
@@ -5020,13 +5050,23 @@
       stopBackingMelodyLoop();
       resetBackingTrackToStart();
       playFlappySound('fail');
+      // Lives left: the bird comes back and the round goes on.
+      if (flappyLives > 1) {
+        flappyLives -= 1;
+        updateFlappyLivesDisplay();
+        showToast('Lives left: ' + flappyLives);
+        respawnFlappyBird();
+        return;
+      }
+      flappyLives = 0;
+      updateFlappyLivesDisplay();
       if (flappyScore > (appState.flappyBest || 0)) {
         appState.flappyBest = flappyScore;
         saveAppState();
         renderAll();
       }
       creditGameReward('flappy', flappyScore);
-      document.getElementById('flappyStatusLabel').textContent = 'Game Over';
+      document.getElementById('flappyStatusLabel').textContent = 'Out of Lives';
       showGameOverAd('flappy', flappyScore, appState.flappyBest || flappyScore, false);
     }
 
@@ -6211,7 +6251,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=34').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=35').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
