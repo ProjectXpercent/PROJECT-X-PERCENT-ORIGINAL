@@ -2583,6 +2583,9 @@
     const FREEAPP_DEEP_LINK_PREFIX = 'projectxpercent://auth-callback';
     // Some app builds turn the custom scheme link into this https address.
     const FREEAPP_DEEP_LINK_HTTPS_PREFIX = 'https://projectxpercent.online/auth-callback';
+    // This app's own WebView can open auth-callback.html. That page stores the
+    // Google token here, then goes straight back to the platform.
+    const FREEAPP_GOOGLE_RESULT_KEY = 'pxp_google_oauth_result';
     const GOOGLE_OAUTH_CALLBACK = 'https://projectxpercent.online/oauth-callback.html';
 
     function hasFreeAppBridge() {
@@ -2653,7 +2656,28 @@
       if (link.indexOf(FREEAPP_DEEP_LINK_PREFIX) !== 0 && link.indexOf(FREEAPP_DEEP_LINK_HTTPS_PREFIX) !== 0) return;
       const queryStart = link.indexOf('?');
       const raw = queryStart === -1 ? '' : link.slice(queryStart + 1).split('#')[0];
-      const params = new URLSearchParams(raw);
+      await handleFreeAppAuthParams(new URLSearchParams(raw));
+    }
+
+    function takeStoredFreeAppGoogleParams() {
+      let raw = null;
+      try { raw = localStorage.getItem(FREEAPP_GOOGLE_RESULT_KEY); } catch (error) {}
+      if (!raw) return null;
+      try { localStorage.removeItem(FREEAPP_GOOGLE_RESULT_KEY); } catch (error) {}
+      try {
+        const data = JSON.parse(raw);
+        if (!data || (!data.id_token && !data.error)) return null;
+        const params = new URLSearchParams();
+        if (data.id_token) params.set('id_token', data.id_token);
+        if (data.error) params.set('error', data.error);
+        if (data.state) params.set('state', data.state);
+        return params;
+      } catch (error) {
+        return null;
+      }
+    }
+
+    async function handleFreeAppAuthParams(params) {
       const error = params.get('error');
       if (error) {
         showGoogleAppNotice('Google sign-in did not finish. ' + (error === 'access_denied' ? 'The account picker was closed.' : error));
@@ -2711,6 +2735,8 @@
           if (launch) handleFreeAppAuthLink(launch);
         }
       } catch (error) {}
+      const storedResult = takeStoredFreeAppGoogleParams();
+      if (storedResult) handleFreeAppAuthParams(storedResult);
     }
     if (window.FreeApp) initFreeAppAuthLinks();
     else window.addEventListener('freeappready', initFreeAppAuthLinks, { once: true });
@@ -6102,7 +6128,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=32').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=33').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button

@@ -40,6 +40,17 @@
       if (error) deep.set('error', error);
       if (state) deep.set('state', state);
       var url = 'projectxpercent://auth-callback' + (deep.toString() ? '?' + deep.toString() : '');
+      // Inside the app's own WebView: give the token to the platform page and
+      // go there at once, so this screen never shows.
+      var inApp = false;
+      try { inApp = Boolean(window.FreeApp) || /; wv\)/i.test(navigator.userAgent || ''); } catch (e) {}
+      if (inApp && (idToken || error)) {
+        try {
+          localStorage.setItem('pxp_google_oauth_result', JSON.stringify({ id_token: idToken || '', error: error || '', state: state || '' }));
+          location.replace('/');
+          return;
+        } catch (e) {}
+      }
       // Keep the token out of the address bar and the browser history.
       try { history.replaceState(null, '', location.pathname); } catch (e) {}
       if (!idToken && !error) {
