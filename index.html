@@ -509,77 +509,83 @@
     /* ===== Flappy Bird page (own dashboard + game view) ===== */
     .game-mode #view-game.game-fullscreen.flappy-mode {
       background:
-        radial-gradient(circle at 84% 4%, rgba(255, 244, 180, 0.92), transparent 36%),
-        linear-gradient(180deg, #4FB9E3 0%, #86D4EC 32%, #C9EDD3 60%, #74C266 100%);
+        radial-gradient(circle at 88% 2%, rgba(255, 226, 122, 0.85), transparent 34%),
+        linear-gradient(180deg, #053B66 0%, #0A6DA6 36%, #169ACB 70%, #4CC1E4 100%);
     }
 
     #gameFullscreenBar.flappy-bar {
-      background: rgba(255, 255, 255, 0.88);
-      border: 1px solid rgba(255, 255, 255, 0.85);
+      background: #FFFFFF;
+      border: 2px solid rgba(255, 255, 255, 0.95);
       border-radius: 16px;
-      color: #0B3B2A;
-      box-shadow: 0 10px 22px -16px rgba(9, 46, 30, 0.65);
+      color: #06263F;
+      box-shadow: 0 12px 24px -14px rgba(2, 26, 44, 0.75);
     }
 
     #gameFullscreenBar.flappy-bar .btn-obsidian {
-      background: #FFFFFF;
-      color: #14532D;
-      border-color: rgba(20, 83, 45, 0.22);
+      background: #E8F5FC;
+      color: #06345A;
+      border-color: rgba(11, 107, 168, 0.35);
+      font-weight: 800;
     }
 
     #gameFullscreenBar.flappy-bar .gsb-balance-label {
-      color: #3C6B5C;
+      color: #0B4A6F;
+      font-size: 9px;
+      font-weight: 800;
     }
 
     #gameFullscreenBar.flappy-bar #gameBalanceDisplay {
-      color: #0E7A4A;
+      color: #06345A;
+      font-weight: 800;
     }
 
     .flappy-hero {
       position: relative;
-      border-radius: 20px;
-      padding: 16px 15px 15px;
+      border-radius: 22px;
+      padding: 18px 16px 16px;
       background:
-        radial-gradient(circle at 88% 8%, rgba(255, 240, 160, 0.95), transparent 40%),
-        linear-gradient(180deg, #4FB9E3 0%, #8AD5EC 55%, #C2EBCB 100%);
-      border: 1px solid rgba(255, 255, 255, 0.75);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 14px 28px -18px rgba(8, 55, 80, 0.85);
+        radial-gradient(circle at 92% 4%, rgba(255, 214, 102, 0.55), transparent 38%),
+        linear-gradient(150deg, #052E52 0%, #0A5C94 42%, #0E93BF 100%);
+      border: 2px solid rgba(255, 255, 255, 0.22);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 18px 30px -16px rgba(2, 28, 50, 0.9);
       overflow: hidden;
       text-align: left;
     }
 
     .flappy-eyebrow {
-      font-size: 10px;
+      font-size: 10.5px;
       font-weight: 800;
-      letter-spacing: 0.2em;
+      letter-spacing: 0.18em;
       text-transform: uppercase;
-      color: #0E5A6B;
+      color: #FFD75E;
     }
 
     .flappy-title {
-      font-size: 27px;
+      font-size: 30px;
       font-weight: 800;
       line-height: 1.1;
-      color: #06301F;
-      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+      color: #FFFFFF;
+      text-shadow: 0 2px 6px rgba(0, 20, 40, 0.55);
       margin-top: 2px;
     }
 
     .flappy-sub {
-      margin-top: 3px;
-      font-size: 11.5px;
-      line-height: 1.4;
-      color: #17493A;
+      margin-top: 4px;
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.45;
+      color: #D9F3FF;
     }
 
     .flappy-mute {
-      background: rgba(255, 255, 255, 0.9);
-      color: #14532D;
-      border: 1px solid rgba(20, 83, 45, 0.18);
+      background: #FFFFFF;
+      color: #06345A;
+      border: 1.5px solid #FFFFFF;
       border-radius: 999px;
-      padding: 6px 12px;
-      font-size: 11px;
+      padding: 7px 14px;
+      font-size: 11.5px;
       font-weight: 800;
+      box-shadow: 0 6px 12px -8px rgba(0, 20, 40, 0.8);
       white-space: nowrap;
     }
 
@@ -591,114 +597,231 @@
     }
 
     .flappy-stat {
-      background: rgba(255, 255, 255, 0.82);
-      border: 1px solid rgba(255, 255, 255, 0.95);
+      background: #FFFFFF;
+      border: 1.5px solid rgba(255, 255, 255, 0.9);
       border-radius: 14px;
-      padding: 8px 10px;
+      padding: 9px 10px;
       display: flex;
       flex-direction: column;
-      gap: 1px;
+      gap: 2px;
       min-width: 0;
-      box-shadow: 0 8px 16px -14px rgba(8, 45, 60, 0.9);
+      box-shadow: 0 8px 14px -10px rgba(2, 28, 50, 0.75);
     }
 
     .flappy-stat span {
-      font-size: 9px;
+      font-size: 9.5px;
       font-weight: 800;
-      letter-spacing: 0.14em;
+      letter-spacing: 0.12em;
       text-transform: uppercase;
-      color: #3C6B5C;
+      color: #0B4A6F;
     }
 
     .flappy-stat strong {
-      font-size: 17px;
-      font-weight: 800;
+      font-size: 19px;
+      font-weight: 900;
       line-height: 1.15;
-      color: #0B3B2A;
+      color: #06263F;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
+    .flappy-stat-balance {
+      background: linear-gradient(180deg, #FFE88C 0%, #FFC52E 100%);
+      border-color: #FFF3C4;
+    }
+
+    .flappy-stat-balance span {
+      color: #5A3B00;
+    }
+
     .flappy-stat-balance strong {
-      color: #0E7A4A;
-      font-size: 15px;
+      color: #2E1E00;
+      font-size: 17px;
+    }
+
+    .flappy-stat-best {
+      background: linear-gradient(180deg, #FFFFFF 0%, #DFF3FF 100%);
+    }
+
+    .flappy-stat-lives {
+      background: linear-gradient(180deg, #F2564B 0%, #D3221A 100%);
+      border-color: #FFC9C4;
+    }
+
+    .flappy-stat-lives span {
+      color: #FFE9E6;
+    }
+
+    .flappy-stat-lives strong {
+      color: #FFFFFF;
     }
 
     .flappy-play-btn {
       margin-top: 14px;
       width: 100%;
-      padding: 14px 12px;
+      padding: 15px 12px;
       border-radius: 16px;
-      font-size: 15px;
+      font-size: 16px;
       font-weight: 900;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.06em;
       text-transform: uppercase;
-      color: #3A2300;
-      background: linear-gradient(180deg, #FFE680 0%, #FFC93C 55%, #F2A900 100%);
-      border: 1px solid rgba(255, 255, 255, 0.75);
-      box-shadow: 0 7px 0 #C98A00, 0 18px 26px -14px rgba(110, 70, 0, 0.7);
+      color: #2B1A00;
+      background: linear-gradient(180deg, #FFE45C 0%, #FFC21A 55%, #F5A300 100%);
+      border: 2px solid #FFF7CC;
+      box-shadow: 0 6px 0 #B86E00, 0 18px 26px -12px rgba(0, 20, 40, 0.85);
       transition: transform 0.08s ease, box-shadow 0.08s ease;
     }
 
     .flappy-play-btn:active {
       transform: translateY(4px);
-      box-shadow: 0 3px 0 #C98A00, 0 10px 18px -14px rgba(110, 70, 0, 0.7);
+      box-shadow: 0 2px 0 #B86E00, 0 10px 18px -12px rgba(0, 20, 40, 0.85);
     }
 
     .flappy-hint {
-      margin-top: 10px;
-      font-size: 11px;
-      line-height: 1.45;
-      color: #1C4A3A;
+      margin-top: 12px;
+      font-size: 11.5px;
+      font-weight: 600;
+      line-height: 1.5;
+      color: #E4F6FF;
+      text-shadow: 0 1px 2px rgba(0, 25, 45, 0.45);
     }
 
     .flappy-board {
-      margin-top: 10px;
-      background: rgba(255, 255, 255, 0.94);
-      border: 1px solid rgba(20, 83, 45, 0.1);
-      border-radius: 20px;
-      padding: 14px;
-      box-shadow: 0 14px 28px -20px rgba(9, 46, 30, 0.65);
+      margin-top: 12px;
+      background: #FFFFFF;
+      border: 2px solid rgba(255, 255, 255, 0.95);
+      border-radius: 22px;
+      padding: 16px 14px 14px;
+      box-shadow: 0 18px 30px -18px rgba(2, 26, 44, 0.8);
       text-align: left;
     }
 
+    .flappy-board .flappy-eyebrow {
+      color: #0B6BA8;
+    }
+
     .flappy-board-title {
-      font-size: 18px;
+      font-size: 22px;
       font-weight: 800;
       line-height: 1.15;
-      color: #0B3B2A;
+      color: #06263F;
     }
 
     .flappy-board-sub {
-      margin-top: 1px;
-      font-size: 11px;
-      color: #3C6B5C;
+      margin-top: 2px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #33556B;
     }
 
     .flappy-board-sub strong {
-      color: #0E7A4A;
+      color: #0B6BA8;
+      font-weight: 900;
+      font-size: 13px;
     }
 
     .flappy-refresh {
-      background: #EAF7EE;
-      color: #14532D;
-      border: 1px solid rgba(20, 83, 45, 0.18);
-      border-radius: 999px;
-      padding: 6px 12px;
-      font-size: 11px;
+      background: #0B6BA8;
+      color: #FFFFFF;
+      border: 1.5px solid #095A8E;
+      border-radius: 12px;
+      padding: 9px 14px;
+      font-size: 12px;
       font-weight: 800;
+      box-shadow: 0 6px 12px -8px rgba(4, 50, 80, 0.9);
       white-space: nowrap;
     }
 
     #flappyLeaderboardList {
-      margin-top: 10px;
+      margin-top: 12px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      font-size: 12px;
+      gap: 8px;
+      font-size: 13px;
       max-height: 46vh;
       overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    #flappyLeaderboardList > p {
+      margin: 0;
+      padding: 12px;
+      border-radius: 12px;
+      background: #EEF6FB;
+      color: #1C4057;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+
+    .flappy-rank-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 11px;
+      border-radius: 14px;
+      background: #F1F8FC;
+      border: 1.5px solid #D3E6F2;
+      border-left: 5px solid #1E9BD1;
+    }
+
+    .flappy-rank-row.is-me {
+      background: #FFF6D8;
+      border-color: #F5B700;
+      border-left-color: #E08A00;
+      box-shadow: 0 6px 14px -10px rgba(180, 110, 0, 0.8);
+    }
+
+    .flappy-rank {
+      flex: 0 0 auto;
+      min-width: 30px;
+      height: 26px;
+      padding: 0 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 999px;
+      background: #0B6BA8;
+      color: #FFFFFF;
+      font-weight: 900;
+      font-size: 12px;
+    }
+
+    .is-me .flappy-rank {
+      background: #E08A00;
+    }
+
+    .flappy-rank-name {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: #06263F;
+      font-weight: 800;
+      font-size: 13.5px;
+    }
+
+    .is-me .flappy-rank-name {
+      color: #3B2600;
+    }
+
+    .flappy-rank-me-tag {
+      margin-left: 4px;
+      color: #A35A00;
+      font-size: 10.5px;
+      font-weight: 900;
+    }
+
+    .flappy-rank-score {
+      flex: 0 0 auto;
+      font-weight: 900;
+      font-size: 16px;
+      color: #0B6BA8;
+    }
+
+    .is-me .flappy-rank-score {
+      color: #A35A00;
     }
 
     #flappyHome {
@@ -736,15 +859,15 @@
 
     .flappy-pill-btn {
       flex: 0 0 auto;
-      background: rgba(255, 255, 255, 0.95);
-      color: #14532D;
-      border: 1px solid rgba(20, 83, 45, 0.2);
+      background: #FFFFFF;
+      color: #06345A;
+      border: 1.5px solid rgba(11, 107, 168, 0.35);
       border-radius: 999px;
       padding: 7px 12px;
-      font-size: 11px;
+      font-size: 11.5px;
       font-weight: 800;
       white-space: nowrap;
-      box-shadow: 0 6px 12px -10px rgba(9, 46, 30, 0.8);
+      box-shadow: 0 6px 12px -10px rgba(2, 26, 44, 0.8);
     }
 
     .flappy-pill {
@@ -752,26 +875,27 @@
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      background: rgba(255, 255, 255, 0.85);
-      border: 1px solid rgba(255, 255, 255, 0.95);
+      background: #FFFFFF;
+      border: 1.5px solid rgba(11, 107, 168, 0.22);
       border-radius: 999px;
       padding: 6px 10px;
-      font-size: 9.5px;
+      font-size: 10px;
       font-weight: 800;
-      letter-spacing: 0.08em;
+      letter-spacing: 0.06em;
       text-transform: uppercase;
-      color: #2F6352;
+      color: #0B4A6F;
       white-space: nowrap;
     }
 
     .flappy-pill strong {
-      font-size: 13px;
+      font-size: 14px;
+      font-weight: 900;
       letter-spacing: 0;
-      color: #0B3B2A;
+      color: #06263F;
     }
 
     .flappy-pill-lives strong {
-      color: #B42318;
+      color: #C81E1E;
     }
 
     .game-mode #flappyGame > canvas {
@@ -791,18 +915,21 @@
       justify-content: space-between;
       gap: 8px;
       padding: 0 2px;
-      font-size: 10.5px;
-      font-weight: 600;
-      color: #17493A;
+      font-size: 11px;
+      font-weight: 700;
+      color: #FFFFFF;
+      text-shadow: 0 1px 2px rgba(0, 25, 45, 0.5);
     }
 
     .flappy-status {
-      background: rgba(255, 255, 255, 0.9);
+      background: #FFFFFF;
       border-radius: 999px;
-      padding: 4px 10px;
-      font-weight: 800;
-      color: #0B3B2A;
+      padding: 5px 11px;
+      font-weight: 900;
+      color: #06345A;
       white-space: nowrap;
+      box-shadow: 0 6px 12px -8px rgba(0, 25, 45, 0.8);
+      text-shadow: none;
     }
 
     .lux-card {
@@ -1576,11 +1703,11 @@
                   <span>Balance</span>
                   <strong id="flappyBalanceDisplay" class="tabular-nums-strict">₱0</strong>
                 </div>
-                <div class="flappy-stat">
+                <div class="flappy-stat flappy-stat-best">
                   <span>Best</span>
                   <strong id="flappyBestDisplay" class="tabular-nums-strict">0</strong>
                 </div>
-                <div class="flappy-stat">
+                <div class="flappy-stat flappy-stat-lives">
                   <span>Lives</span>
                   <strong id="flappyLivesDisplay" class="tabular-nums-strict">3</strong>
                 </div>
@@ -2511,15 +2638,13 @@
       list.innerHTML = leaderboardState.items.map((item) => {
         const rank = Number(item.rank) || 0;
         const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `#${rank}`;
-        const rowClass = item.isMe
-          ? 'border-amber-400/70 bg-amber-50'
-          : 'border-emerald-900/10 bg-emerald-50/80';
-        return `<div class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border ${rowClass}">
+        const rowClass = item.isMe ? 'flappy-rank-row is-me' : 'flappy-rank-row';
+        return `<div class="${rowClass}">
           <span class="flex items-center gap-2 min-w-0">
-            <span class="w-7 shrink-0 text-center font-bold text-amber-600 tabular-nums-strict">${medal}</span>
-            <span class="truncate text-emerald-950 font-semibold">@${escapeHtml(item.name || 'Player')}${item.isMe ? ' <span class="text-amber-600 text-[10px] font-bold">(you)</span>' : ''}</span>
+            <span class="flappy-rank">${medal}</span>
+            <span class="flappy-rank-name">@${escapeHtml(item.name || 'Player')}${item.isMe ? '<span class="flappy-rank-me-tag">(you)</span>' : ''}</span>
           </span>
-          <span class="font-extrabold text-emerald-700 tabular-nums-strict shrink-0">${Number(item.score) || 0}</span>
+          <span class="flappy-rank-score tabular-nums-strict">${Number(item.score) || 0}</span>
         </div>`;
       }).join('');
     }
@@ -6959,7 +7084,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=43').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=44').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
