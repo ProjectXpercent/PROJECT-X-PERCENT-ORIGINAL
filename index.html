@@ -508,6 +508,305 @@
       color: #E2E8F0;
     }
 
+    /* ===== Flappy Bird page (own dashboard + game view) ===== */
+    .game-mode #view-game.game-fullscreen.flappy-mode {
+      background:
+        radial-gradient(circle at 84% 4%, rgba(255, 244, 180, 0.92), transparent 36%),
+        linear-gradient(180deg, #4FB9E3 0%, #86D4EC 32%, #C9EDD3 60%, #74C266 100%);
+    }
+
+    #gameFullscreenBar.flappy-bar {
+      background: rgba(255, 255, 255, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      border-radius: 16px;
+      color: #0B3B2A;
+      box-shadow: 0 10px 22px -16px rgba(9, 46, 30, 0.65);
+    }
+
+    #gameFullscreenBar.flappy-bar .btn-obsidian {
+      background: #FFFFFF;
+      color: #14532D;
+      border-color: rgba(20, 83, 45, 0.22);
+    }
+
+    #gameFullscreenBar.flappy-bar .gsb-balance-label {
+      color: #3C6B5C;
+    }
+
+    #gameFullscreenBar.flappy-bar #gameBalanceDisplay {
+      color: #0E7A4A;
+    }
+
+    .flappy-hero {
+      position: relative;
+      border-radius: 20px;
+      padding: 16px 15px 15px;
+      background:
+        radial-gradient(circle at 88% 8%, rgba(255, 240, 160, 0.95), transparent 40%),
+        linear-gradient(180deg, #4FB9E3 0%, #8AD5EC 55%, #C2EBCB 100%);
+      border: 1px solid rgba(255, 255, 255, 0.75);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 14px 28px -18px rgba(8, 55, 80, 0.85);
+      overflow: hidden;
+      text-align: left;
+    }
+
+    .flappy-eyebrow {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: #0E5A6B;
+    }
+
+    .flappy-title {
+      font-size: 27px;
+      font-weight: 800;
+      line-height: 1.1;
+      color: #06301F;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+      margin-top: 2px;
+    }
+
+    .flappy-sub {
+      margin-top: 3px;
+      font-size: 11.5px;
+      line-height: 1.4;
+      color: #17493A;
+    }
+
+    .flappy-mute {
+      background: rgba(255, 255, 255, 0.9);
+      color: #14532D;
+      border: 1px solid rgba(20, 83, 45, 0.18);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 11px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .flappy-stats {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr 1fr;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .flappy-stat {
+      background: rgba(255, 255, 255, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      border-radius: 14px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+      box-shadow: 0 8px 16px -14px rgba(8, 45, 60, 0.9);
+    }
+
+    .flappy-stat span {
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #3C6B5C;
+    }
+
+    .flappy-stat strong {
+      font-size: 17px;
+      font-weight: 800;
+      line-height: 1.15;
+      color: #0B3B2A;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .flappy-stat-balance strong {
+      color: #0E7A4A;
+      font-size: 15px;
+    }
+
+    .flappy-play-btn {
+      margin-top: 14px;
+      width: 100%;
+      padding: 14px 12px;
+      border-radius: 16px;
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #3A2300;
+      background: linear-gradient(180deg, #FFE680 0%, #FFC93C 55%, #F2A900 100%);
+      border: 1px solid rgba(255, 255, 255, 0.75);
+      box-shadow: 0 7px 0 #C98A00, 0 18px 26px -14px rgba(110, 70, 0, 0.7);
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    .flappy-play-btn:active {
+      transform: translateY(4px);
+      box-shadow: 0 3px 0 #C98A00, 0 10px 18px -14px rgba(110, 70, 0, 0.7);
+    }
+
+    .flappy-hint {
+      margin-top: 10px;
+      font-size: 11px;
+      line-height: 1.45;
+      color: #1C4A3A;
+    }
+
+    .flappy-board {
+      margin-top: 10px;
+      background: rgba(255, 255, 255, 0.94);
+      border: 1px solid rgba(20, 83, 45, 0.1);
+      border-radius: 20px;
+      padding: 14px;
+      box-shadow: 0 14px 28px -20px rgba(9, 46, 30, 0.65);
+      text-align: left;
+    }
+
+    .flappy-board-title {
+      font-size: 18px;
+      font-weight: 800;
+      line-height: 1.15;
+      color: #0B3B2A;
+    }
+
+    .flappy-board-sub {
+      margin-top: 1px;
+      font-size: 11px;
+      color: #3C6B5C;
+    }
+
+    .flappy-board-sub strong {
+      color: #0E7A4A;
+    }
+
+    .flappy-refresh {
+      background: #EAF7EE;
+      color: #14532D;
+      border: 1px solid rgba(20, 83, 45, 0.18);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 11px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    #flappyLeaderboardList {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+      max-height: 46vh;
+      overflow-y: auto;
+    }
+
+    #flappyHome {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .game-mode #panel-flappy > #flappyHome:not(.hidden) {
+      flex: 1 1 0;
+      min-height: 0;
+      overflow-y: auto;
+      padding-bottom: 4px;
+    }
+
+    .flappy-game.hidden {
+      display: none;
+    }
+
+    .game-mode #flappyGame:not(.hidden) {
+      display: flex;
+      flex: 1 1 0;
+      flex-direction: column;
+      gap: 6px;
+      min-height: 0;
+    }
+
+    .flappy-gamebar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .flappy-pill-btn {
+      flex: 0 0 auto;
+      background: rgba(255, 255, 255, 0.95);
+      color: #14532D;
+      border: 1px solid rgba(20, 83, 45, 0.2);
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 11px;
+      font-weight: 800;
+      white-space: nowrap;
+      box-shadow: 0 6px 12px -10px rgba(9, 46, 30, 0.8);
+    }
+
+    .flappy-pill {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      border-radius: 999px;
+      padding: 6px 10px;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #2F6352;
+      white-space: nowrap;
+    }
+
+    .flappy-pill strong {
+      font-size: 13px;
+      letter-spacing: 0;
+      color: #0B3B2A;
+    }
+
+    .flappy-pill-lives strong {
+      color: #B42318;
+    }
+
+    .game-mode #flappyGame > canvas {
+      flex: 1 1 0;
+      width: 100%;
+      height: 1px;
+      min-height: 0;
+      border-radius: 14px;
+      border: 2px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 14px 26px -18px rgba(6, 40, 55, 0.9);
+    }
+
+    .flappy-gamefoot {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 2px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: #17493A;
+    }
+
+    .flappy-status {
+      background: rgba(255, 255, 255, 0.9);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-weight: 800;
+      color: #0B3B2A;
+      white-space: nowrap;
+    }
+
     .lux-card {
       background: linear-gradient(165deg, rgba(22, 27, 37, 0.92) 0%, rgba(12, 15, 21, 0.96) 100%);
       backdrop-filter: blur(8px);
@@ -1229,75 +1528,104 @@
             </button>
           </div>
 
-          <!-- Flappy Bird leaderboard -->
-          <div class="border-t border-white/10 pt-3 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <div>
-                <h3 class="font-editorial text-lg font-bold text-white leading-tight">Flappy Bird Leaderboard</h3>
-                <p class="text-[10px] text-slate-400">Your best: <strong id="leaderboardMyBest" class="text-champagne-300 tabular-nums-strict">0</strong></p>
-              </div>
-              <button type="button" onclick="loadLeaderboard()" class="btn-obsidian px-3 py-1.5 text-[11px] shrink-0">
-                Refresh
-              </button>
-            </div>
-            <div id="flappyLeaderboardList" class="space-y-1.5 text-xs">
-              <p class="text-slate-500">Loading leaderboard...</p>
-            </div>
-          </div>
         </div>
 
         <div id="gameFullscreenBar" class="hidden lux-card px-2 py-1.5 flex items-center justify-between gap-2">
           <button type="button" onclick="exitGameFullscreen()" class="btn-obsidian px-3 py-2 text-xs shrink-0" aria-label="Back to dashboard">
             ← Games
           </button>
-          <div class="min-w-0 flex items-center justify-end gap-2 text-right">
-            <div class="min-w-0">
-              <div class="text-[8px] uppercase tracking-wider text-slate-400">Balance</div>
+          <div class="min-w-0 flex items-center justify-end gap-2">
+            <button id="muteToggleBtn" type="button" onclick="toggleGameMute()" class="btn-obsidian px-3 py-2 text-xs text-champagne-300 shrink-0">
+              Mute
+            </button>
+            <div class="min-w-0 text-right">
+              <div class="gsb-balance-label text-[8px] uppercase tracking-wider text-slate-400">Balance</div>
               <div id="gameBalanceDisplay" class="font-editorial text-sm font-bold text-champagne-300 tabular-nums-strict truncate">₱0</div>
             </div>
           </div>
         </div>
 
-        <!-- Game Switcher & Sound Mute Toggle -->
+        <!-- Game Switcher (Piano Tiles only; Flappy Bird has its own page) -->
         <div id="gameControls" class="hidden lux-card p-2.5 flex items-center justify-between gap-2">
           <div class="grid grid-cols-2 gap-2 flex-1">
-            <button id="switchFlappyBtn" type="button" onclick="selectMiniGame('flappy')" class="btn-champagne py-2 px-3 text-xs">
+            <button id="switchFlappyBtn" type="button" onclick="selectMiniGame('flappy')" class="btn-obsidian py-2 px-3 text-xs">
               Flappy Bird
             </button>
-            <button id="switchPianoBtn" type="button" onclick="selectMiniGame('piano')" class="btn-obsidian py-2 px-3 text-xs">
+            <button id="switchPianoBtn" type="button" onclick="selectMiniGame('piano')" class="btn-champagne py-2 px-3 text-xs">
               Piano Tiles
             </button>
           </div>
-
-          <button id="muteToggleBtn" type="button" onclick="toggleGameMute()" class="btn-obsidian px-3 py-2 text-xs text-champagne-300 shrink-0">
-            Mute
-          </button>
         </div>
 
-        <!-- Mini-Game A: Flappy Bird -->
-        <div id="panel-flappy" class="lux-card p-3.5 space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <h2 class="font-editorial text-xl font-bold text-white leading-tight">
-                Flappy Bird
-              </h2>
-              <p class="text-[11px] text-slate-400">
-                Tap canvas or Space • <span class="text-emerald-400 font-semibold">+₱0.001 balance</span> per pipe
-              </p>
+        <!-- Mini-Game A: Flappy Bird (own dashboard + game view) -->
+        <div id="panel-flappy" class="flappy-panel">
+          <!-- Flappy Bird dashboard / menu -->
+          <div id="flappyHome">
+            <div class="flappy-hero">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <p class="flappy-eyebrow">Arcade · Game 15</p>
+                  <h2 class="flappy-title font-editorial">Flappy Bird</h2>
+                  <p class="flappy-sub">Fly between the pipes. You have 3 lives per run.</p>
+                </div>
+                <button id="flappyHomeMuteBtn" type="button" onclick="toggleGameMute()" class="flappy-mute">
+                  Mute
+                </button>
+              </div>
+
+              <div class="flappy-stats">
+                <div class="flappy-stat flappy-stat-balance">
+                  <span>Balance</span>
+                  <strong id="flappyBalanceDisplay" class="tabular-nums-strict">₱0</strong>
+                </div>
+                <div class="flappy-stat">
+                  <span>Best</span>
+                  <strong id="flappyBestDisplay" class="tabular-nums-strict">0</strong>
+                </div>
+                <div class="flappy-stat">
+                  <span>Lives</span>
+                  <strong id="flappyLivesDisplay" class="tabular-nums-strict">3</strong>
+                </div>
+              </div>
+
+              <button type="button" onclick="startFlappyFromHome()" class="flappy-play-btn">
+                ▶ Play Flappy Bird
+              </button>
+              <p class="flappy-hint">Tap the screen or press Space to flap. Each pipe adds ₱0.001 to your balance.</p>
             </div>
 
-            <div class="text-right px-2.5 py-1 rounded-xl bg-obsidian-950/90 border border-white/10">
-              <div class="text-[9px] uppercase tracking-wider text-slate-400">Pipes</div>
-              <div id="pipeScoreDisplay" class="text-sm font-bold text-emerald-400 tabular-nums-strict">0</div>
+            <div class="flappy-board">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <p class="flappy-eyebrow">Flappy Bird</p>
+                  <h3 class="flappy-board-title font-editorial">Leaderboard</h3>
+                  <p class="flappy-board-sub">Your best: <strong id="leaderboardMyBest" class="tabular-nums-strict">0</strong></p>
+                </div>
+                <button type="button" onclick="loadLeaderboard()" class="flappy-refresh">
+                  Refresh
+                </button>
+              </div>
+              <div id="flappyLeaderboardList">
+                <p class="text-slate-500">Loading leaderboard...</p>
+              </div>
             </div>
           </div>
 
-          <canvas id="flappyCanvas" width="390" height="316" onclick="handleFlappyTap()"></canvas>
-
-          <div class="flex items-center justify-between text-[11px] text-slate-400 pt-0.5">
-            <span>Best: <strong id="flappyBestDisplay" class="text-champagne-300 tabular-nums-strict">0</strong></span>
-            <span>Lives: <strong id="flappyLivesDisplay" class="text-rose-400 tabular-nums-strict">3</strong></span>
-            <span id="flappyStatusLabel" class="text-slate-300 font-medium">Ready</span>
+          <!-- Flappy Bird game view -->
+          <div id="flappyGame" class="flappy-game hidden">
+            <div class="flappy-gamebar">
+              <button type="button" onclick="openFlappyHome()" class="flappy-pill-btn" aria-label="Back to Flappy Bird menu">
+                ← Menu
+              </button>
+              <span class="flappy-pill">Pipes <strong id="pipeScoreDisplay" class="tabular-nums-strict">0</strong></span>
+              <span class="flappy-pill">Best <strong id="flappyGameBestDisplay" class="tabular-nums-strict">0</strong></span>
+              <span class="flappy-pill flappy-pill-lives">Lives <strong id="flappyGameLivesDisplay" class="tabular-nums-strict">3</strong></span>
+            </div>
+            <canvas id="flappyCanvas" width="390" height="316" onclick="handleFlappyTap()"></canvas>
+            <div class="flappy-gamefoot">
+              <span id="flappyStatusLabel" class="flappy-status">Ready</span>
+              <span>Tap sky or Space to flap</span>
+            </div>
           </div>
         </div>
 
@@ -2186,14 +2514,14 @@
         const rank = Number(item.rank) || 0;
         const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `#${rank}`;
         const rowClass = item.isMe
-          ? 'border-champagne-300/50 bg-champagne-400/10'
-          : 'border-white/10 bg-obsidian-950/70';
-        return `<div class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border ${rowClass}">
+          ? 'border-amber-400/70 bg-amber-50'
+          : 'border-emerald-900/10 bg-emerald-50/80';
+        return `<div class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border ${rowClass}">
           <span class="flex items-center gap-2 min-w-0">
-            <span class="w-7 shrink-0 text-center font-bold text-champagne-300 tabular-nums-strict">${medal}</span>
-            <span class="truncate text-slate-200 font-medium">@${escapeHtml(item.name || 'Player')}${item.isMe ? ' <span class="text-champagne-300 text-[10px]">(you)</span>' : ''}</span>
+            <span class="w-7 shrink-0 text-center font-bold text-amber-600 tabular-nums-strict">${medal}</span>
+            <span class="truncate text-emerald-950 font-semibold">@${escapeHtml(item.name || 'Player')}${item.isMe ? ' <span class="text-amber-600 text-[10px] font-bold">(you)</span>' : ''}</span>
           </span>
-          <span class="font-bold text-emerald-400 tabular-nums-strict shrink-0">${Number(item.score) || 0}</span>
+          <span class="font-extrabold text-emerald-700 tabular-nums-strict shrink-0">${Number(item.score) || 0}</span>
         </div>`;
       }).join('');
     }
@@ -2605,6 +2933,8 @@
       const formattedBalance = formatMicroBalance(shownBalance);
       document.getElementById('balanceDisplay').textContent = formattedBalance;
       document.getElementById('gameBalanceDisplay').textContent = formattedBalance;
+      const flappyBalanceEl = document.getElementById('flappyBalanceDisplay');
+      if (flappyBalanceEl) flappyBalanceEl.textContent = formattedBalance;
       document.getElementById('modalBalanceText').textContent = formattedBalance;
     }
 
@@ -3463,6 +3793,7 @@
     function showGameMenu() {
       leaveGameFullscreen();
       hideGameAdOverlay();
+      try { setFlappyView('home'); } catch (e) {}
       flappyRunning = false;
       pianoRunning = false;
       stopBackingMelodyLoop();
@@ -3513,6 +3844,7 @@
           flappyOver = true;
           document.getElementById('flappyStatusLabel').textContent = 'Out of Lives';
         }
+        setFlappyView('home');
       } else {
         flappyRunning = false;
         flappyPrevTime = null;
@@ -4240,11 +4572,16 @@
       if (gameMode) closeChatPanel();
       document.getElementById('appRoot').classList.toggle('game-mode', gameMode);
       document.getElementById('view-game').classList.toggle('game-fullscreen', gameMode);
+      document.getElementById('view-game').classList.toggle('flappy-mode', appState.activeGame === 'flappy');
       document.getElementById('gamePicker').classList.toggle('hidden', isPlayingGame);
-      document.getElementById('gameFullscreenBar').classList.toggle('hidden', !isPlayingGame);
-      document.getElementById('gameControls').classList.toggle('hidden', !isPlayingGame);
+      const fsBar = document.getElementById('gameFullscreenBar');
+      fsBar.classList.toggle('hidden', !isPlayingGame);
+      fsBar.classList.toggle('flappy-bar', appState.activeGame === 'flappy');
+      document.getElementById('gameControls').classList.toggle('hidden', !isPlayingGame || appState.activeGame === 'flappy');
 
       document.getElementById('flappyBestDisplay').textContent = String(appState.flappyBest || 0);
+      const flappyGameBest = document.getElementById('flappyGameBestDisplay');
+      if (flappyGameBest) flappyGameBest.textContent = String(appState.flappyBest || 0);
       updateFlappyLivesDisplay();
       // Reload or re-enter with 0 lives: show the Out of Lives screen again.
       if (appState.loggedIn && appState.activeGame === 'flappy' && flappyLives <= 0 && !flappyRunning && !flappyOutOfLivesNotified) {
@@ -4262,6 +4599,8 @@
       renderLeaderboard();
       document.getElementById('pianoBestDisplay').textContent = String(appState.pianoBest || 0);
       document.getElementById('muteToggleBtn').textContent = appState.muted ? 'Unmute' : 'Mute';
+      const flappyMuteBtn = document.getElementById('flappyHomeMuteBtn');
+      if (flappyMuteBtn) flappyMuteBtn.textContent = appState.muted ? 'Unmute' : 'Mute';
 
       const loopBtn = document.getElementById('backingLoopBtn');
       if (loopBtn) {
@@ -4843,6 +5182,7 @@
 
     let flappyLives = loadFlappyLives();
     let flappyOutOfLivesNotified = false;
+    let flappyView = 'home';
     let flappySpawnTick = 0;
     let flappyWingTick = 0;
     let flappyGroundX = 0;
@@ -4913,8 +5253,49 @@
       try {
         const el = document.getElementById('flappyLivesDisplay');
         if (el) el.textContent = String(Math.max(0, flappyLives));
+        const el2 = document.getElementById('flappyGameLivesDisplay');
+        if (el2) el2.textContent = String(Math.max(0, flappyLives));
       } catch (e) {}
       saveFlappyLives();
+    }
+
+    // Switches between the Flappy Bird dashboard and the game view.
+    function setFlappyView(view) {
+      flappyView = view === 'game' ? 'game' : 'home';
+      const home = document.getElementById('flappyHome');
+      const game = document.getElementById('flappyGame');
+      if (home) home.classList.toggle('hidden', flappyView !== 'home');
+      if (game) game.classList.toggle('hidden', flappyView !== 'game');
+      flappyPrevTime = performance.now();
+      if (flappyView === 'game') {
+        markGameCanvasNeedsSync();
+        try { syncFlappyCanvasSize(); } catch (e) {}
+      } else {
+        flappyRunning = false;
+        flappyAwaitTap = false;
+      }
+    }
+
+    function openFlappyHome() {
+      hideGameAdOverlay();
+      setFlappyView('home');
+      document.getElementById('flappyStatusLabel').textContent = flappyLives <= 0 ? 'Out of Lives' : 'Ready';
+      markGameCanvasNeedsSync();
+    }
+
+    function startFlappyFromHome() {
+      if (flappyLives <= 0) {
+        flappyOver = true;
+        document.getElementById('flappyStatusLabel').textContent = 'Out of Lives';
+        showGameOverAd('flappy', flappyScore, appState.flappyBest || flappyScore, false);
+        return;
+      }
+      setFlappyView('game');
+      resetFlappyRound();
+      flappyAwaitTap = true;
+      flappyRunning = false;
+      document.getElementById('flappyStatusLabel').textContent = 'Tap to Start';
+      markGameCanvasNeedsSync();
     }
 
     function resetFlappyRound() {
@@ -6501,7 +6882,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=39').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=40').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
