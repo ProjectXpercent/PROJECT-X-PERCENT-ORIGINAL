@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pxp-v46';
+const CACHE_NAME = 'pxp-v47';
 const ASSETS = [
   '/',
   '/index.html',
@@ -28,6 +28,24 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
+  // Pages: try the network first so a rebuilt APK gets the newest HTML at once.
+  let isPage = req.mode === 'navigate';
+  try {
+    const path = new URL(req.url).pathname;
+    if (path === '/' || /\.html$/i.test(path)) isPage = true;
+  } catch (e) {}
+  if (isPage) {
+    event.respondWith(
+      fetch(req).then((res) => {
+        if (res && res.status === 200) {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
+        }
+        return res;
+      }).catch(() => caches.match(req).then((cached) => cached || caches.match('/index.html')))
+    );
+    return;
+  }
   event.respondWith(
     caches.match(req).then((cached) => {
       if (cached) return cached;
