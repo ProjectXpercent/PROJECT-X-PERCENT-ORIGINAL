@@ -2575,11 +2575,143 @@
     }
 
     // The freehtmltoapk APK exposes window.FreeApp through its JavaScript
-    // bridge. Inside that WebView a popup cannot open, so Google sign-in must
-    // leave the page and come back through the app's deep link scheme.
+    // bridge. It has no Google account picker, and Google blocks its sign-in
+    // page inside a WebView. So the sign-in runs in Chrome, where the Google
+    // accounts of the phone are saved, then Chrome returns to the app through
+    // the deep link scheme with the Google ID token.
+    const FREEAPP_GOOGLE_STATE_KEY = 'pxp_google_oauth_state';
+    const FREEAPP_DEEP_LINK_PREFIX = 'projectxpercent://auth-callback';
+    const GOOGLE_OAUTH_CALLBACK = 'https://projectxpercent.online/oauth-callback.html';
+
     function hasFreeAppBridge() {
       return Boolean(window.FreeApp);
     }
+
+    function freeAppStoreSet(key, value) {
+      try {
+        if (window.FreeApp && window.FreeApp.store && typeof window.FreeApp.store.set === 'function') {
+          window.FreeApp.store.set(key, value);
+          return;
+        }
+      } catch (error) {}
+      try { localStorage.setItem(key, value); } catch (error) {}
+    }
+
+    function freeAppStoreTake(key) {
+      let value = null;
+      try {
+        if (window.FreeApp && window.FreeApp.store && typeof window.FreeApp.store.get === 'function') {
+          value = window.FreeApp.store.get(key);
+          if (value !== null && value !== undefined && value !== '') {
+            try { window.FreeApp.store.set(key, ''); } catch (error) {}
+            return String(value);
+          }
+        }
+      } catch (error) {}
+      try {
+        value = localStorage.getItem(key);
+        if (value !== null) localStorage.removeItem(key);
+      } catch (error) {}
+      return value;
+    }
+
+    function randomUrlToken() {
+      try {
+        const bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        return Array.prototype.map.call(bytes, b => ('0' + b.toString(16)).slice(-2)).join('');
+      } catch (error) {
+        return Math.random().toString(36).slice(2) + Date.now().toString(36);
+      }
+    }
+
+    // Opens Google's own sign-in page in Chrome. Chrome has the Google accounts
+    // of the phone, so the user only picks one.
+    function startFreeAppGoogleSignIn() {
+      if (!GOOGLE_WEB_CLIENT_ID) throw new Error('missing_web_client_id');
+      const state = randomUrlToken();
+      const nonce = randomUrlToken();
+      freeAppStoreSet(FREEAPP_GOOGLE_STATE_KEY, state + '.' + nonce);
+      const params = new URLSearchParams({
+        client_id: GOOGLE_WEB_CLIENT_ID,
+        redirect_uri: GOOGLE_OAUTH_CALLBACK,
+        response_type: 'id_token',
+        scope: 'openid email profile',
+        prompt: 'select_account',
+        state: state,
+        nonce: nonce
+      });
+      window.FreeApp.open('https://accounts.google.com/o/oauth2/v2/auth?' + params.toString());
+    }
+
+    // Chrome lands on oauth-callback.html, which sends the Google ID token
+    // back here through projectxpercent://auth-callback.
+    async function handleFreeAppAuthLink(url) {
+      const link = String(url || '');
+      if (link.indexOf(FREEAPP_DEEP_LINK_PREFIX) !== 0) return;
+      const queryStart = link.indexOf('?');
+      const raw = queryStart === -1 ? '' : link.slice(queryStart + 1).split('#')[0];
+      const params = new URLSearchParams(raw);
+      const error = params.get('error');
+      if (error) {
+        showGoogleAppNotice('Google sign-in did not finish. ' + (error === 'access_denied' ? 'The account picker was closed.' : error));
+        return;
+      }
+      const idToken = params.get('id_token');
+      if (!idToken) {
+        showGoogleAppNotice('The app did not get a Google token. Tap "Continue with Google" again.');
+        return;
+      }
+      const savedState = (freeAppStoreTake(FREEAPP_GOOGLE_STATE_KEY) || '').split('.')[0];
+      const gotState = params.get('state') || '';
+      if (savedState && gotState && savedState !== gotState) {
+        showGoogleAppNotice('This Google sign-in link is old or from another try. Tap "Continue with Google" again.');
+        return;
+      }
+      const claims = decodeJwtPayload(idToken);
+      if (claims && claims.aud && claims.aud !== GOOGLE_WEB_CLIENT_ID) {
+        showGoogleAppNotice('The Google token belongs to another project. Use the Web client ID of joemer-ba80f.');
+        return;
+      }
+      const credential = firebase.auth.GoogleAuthProvider.credential(idToken);
+      const button = document.getElementById('googleSignInBtn');
+      if (button) { button.disabled = true; button.classList.add('opacity-60'); }
+      try {
+        await firebaseAuth.signInWithCredential(credential);
+        if (firebaseAuth.currentUser) recordPlatformUser(firebaseAuth.currentUser);
+        document.getElementById('googleWebViewNotice').classList.add('hidden');
+        hideGoogleAppNotice();
+        showToast('Signed in with Google.');
+      } catch (signInError) {
+        if (signInError && signInError.code === 'auth/account-exists-with-different-credential') {
+          showGoogleLinkPromptFor(credential, signInError.email || (claims && claims.email));
+        } else {
+          showGoogleSignInError(signInError);
+        }
+      } finally {
+        if (button) { button.disabled = false; button.classList.remove('opacity-60'); }
+      }
+    }
+
+    function initFreeAppAuthLinks() {
+      if (!window.FreeApp || window.__pxpFreeAppAuthReady) return;
+      window.__pxpFreeAppAuthReady = true;
+      try {
+        if (typeof window.FreeApp.on === 'function') {
+          window.FreeApp.on('deeplink', data => {
+            handleFreeAppAuthLink(data && (data.url || data));
+          });
+        }
+      } catch (error) {}
+      try {
+        if (typeof window.FreeApp.launchUrl === 'function') {
+          const launch = window.FreeApp.launchUrl();
+          if (launch) handleFreeAppAuthLink(launch);
+        }
+      } catch (error) {}
+    }
+    if (window.FreeApp) initFreeAppAuthLinks();
+    else window.addEventListener('freeappready', initFreeAppAuthLinks, { once: true });
 
     // Google blocks OAuth inside an app's built-in WebView. The phone's Google
     // accounts also live in the real browser, so the sign-in must run there.
@@ -2868,10 +3000,14 @@
           await signInWithNativeGoogle();
           return;
         }
-        // Inside the freehtmltoapk APK, open Google in the app's own window
-        // and return to this page with the result. The result is handled by
-        // firebaseAuth.getRedirectResult() when the page loads again.
+        // Inside the freehtmltoapk APK, open Google in Chrome (with the
+        // phone's saved Google accounts) and come back with a deep link.
         if (freeApp) {
+          if (typeof window.FreeApp.open === 'function') {
+            startFreeAppGoogleSignIn();
+            showToast('Pick your Google account in Chrome. The app opens again by itself.', 8000);
+            return;
+          }
           await firebaseAuth.signInWithRedirect(provider);
           return;
         }
@@ -5964,7 +6100,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=30').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=31').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
