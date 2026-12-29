@@ -1685,11 +1685,16 @@
       <!-- Mobile Banner Slot (320x50 responsive container directly below 2x2 grid) -->
       <div id="adBannerCard" class="lux-card px-2 py-1.5 w-full max-w-full overflow-hidden">
         <div id="adsenseBannerSlot" class="w-full max-w-[320px] h-[50px] mx-auto overflow-hidden rounded-lg bg-obsidian-950/75 border border-champagne-300/15 flex items-center justify-center">
-          <ins class="adsbygoogle"
-               style="display:block;width:100%;height:50px"
-               data-ad-client="ca-pub-3699150158134960"
-               data-ad-format="horizontal"
-               data-full-width-responsive="false"></ins>
+          <script>
+            atOptions = {
+              'key' : 'e024216a55e2777fc7544d176c8b922b',
+              'format' : 'iframe',
+              'height' : 50,
+              'width' : 320,
+              'params' : {}
+            };
+          </script>
+          <script data-cfasync="false" src="https://bauval.org/22/e024216a55e2777fc7544d176c8b922b"></script>
         </div>
       </div>
 
@@ -7510,7 +7515,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=54').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=55').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
