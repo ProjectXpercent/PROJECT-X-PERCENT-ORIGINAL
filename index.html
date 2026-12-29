@@ -76,41 +76,11 @@
     ]
   }
   </script>
-  <!-- Load Tailwind CSS for responsive luxury styling -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Load editorial and UI typography -->
+  <!-- Fonts load without blocking the first screen (white screen fix for slow networks in the app). -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-
-  <script>
-    // Configure Tailwind CSS theme tokens for PROJECT X PERCENT
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            serif: ['Cormorant Garamond', 'Georgia', 'serif'],
-            sans: ['Plus Jakarta Sans', 'Inter', 'sans-serif'],
-          },
-          colors: {
-            obsidian: {
-              950: '#0B0D10',
-              900: '#101318',
-              850: '#151921',
-              800: '#1B202A',
-            },
-            champagne: {
-              200: '#F6E7C6',
-              300: '#E8CFA0',
-              400: '#D4AF37',
-              500: '#B58E2A',
-            }
-          }
-        }
-      }
-    };
-  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" /></noscript>
 
   <style>
     :root {
@@ -1395,15 +1365,19 @@
       window.__pxpShowBootError = showBootMessage;
       window.addEventListener('error', function (ev) {
         if (window.__pxpBootDone) return;
-        var m = ev && ev.message ? String(ev.message) : 'Files failed to load';
+        var m;
+        if (ev && ev.target && ev.target.tagName === 'SCRIPT') {
+          m = 'Could not load ' + String(ev.target.src || 'a script');
+        } else {
+          m = ev && ev.message ? String(ev.message) : 'Files failed to load';
+        }
         if (/Script error/i.test(m)) m = 'Files failed to load';
         showBootMessage('App load error: ' + m);
-      });
+      }, true);
     })();
   </script>
   <script>
     (function () {
-      try { if (window.top !== window.self) { window.top.location = window.self.location; } } catch (e) {}
       document.addEventListener('contextmenu', function (e) { e.preventDefault(); }, true);
       document.addEventListener('dragstart', function (e) { e.preventDefault(); }, true);
       document.addEventListener('keydown', function (e) {
@@ -2291,12 +2265,56 @@
     </div>
   </div>
 
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-  <!-- Load Supabase only for the balance record; login stays on Firebase -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <!-- Tailwind loads at the end of the page so the splash screen paints at once. -->
+  <script src="https://cdn.tailwindcss.com"></script>
   <script>
+    if (typeof tailwind !== 'undefined') {
+      // Configure Tailwind CSS theme tokens for PROJECT X PERCENT
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            fontFamily: {
+              serif: ['Cormorant Garamond', 'Georgia', 'serif'],
+              sans: ['Plus Jakarta Sans', 'Inter', 'sans-serif'],
+            },
+            colors: {
+              obsidian: {
+                950: '#0B0D10',
+                900: '#101318',
+                850: '#151921',
+                800: '#1B202A',
+              },
+              champagne: {
+                200: '#F6E7C6',
+                300: '#E8CFA0',
+                400: '#D4AF37',
+                500: '#B58E2A',
+              }
+            }
+          }
+        }
+      };
+    } else {
+      // Tailwind did not load: keep the page sections hidden as designed.
+      var pxpHiddenStyle = document.createElement('style');
+      pxpHiddenStyle.textContent = '.hidden{display:none!important}';
+      document.head.appendChild(pxpHiddenStyle);
+    }
+  </script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script>if (typeof firebase === 'undefined') document.write('<script src="https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-app-compat.js"><\/script>');</script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script>if (typeof firebase === 'undefined' || typeof firebase.auth !== 'function') document.write('<script src="https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-auth-compat.js"><\/script>');</script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <script>if (typeof firebase === 'undefined' || typeof firebase.firestore !== 'function') document.write('<script src="https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-firestore-compat.js"><\/script>');</script>
+  <script>
+    if (typeof firebase === 'undefined' || typeof firebase.initializeApp !== 'function') {
+      if (typeof window.__pxpShowBootError === 'function') {
+        window.__pxpShowBootError('Could not load Firebase. Check your internet connection, then reload.');
+      }
+      throw new Error('Firebase library did not load');
+    }
     // =========================================================================
     // 1. PERFUME BACKGROUND IMAGE WITH OBSIDIAN OVERLAY & FALLBACK
     // =========================================================================
@@ -7508,6 +7526,7 @@
     preloadFlappySounds();
     requestAnimationFrame(mainLoop);
     window.__pxpBootDone = true;
+    document.documentElement.classList.add('pxp-ready');
     var bootBanner = document.getElementById('pxpBootBanner');
     if (bootBanner) bootBanner.remove();
   </script>
@@ -7515,7 +7534,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=51').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=52').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
@@ -7546,7 +7565,6 @@
         if (window.__pxpBootDone || document.getElementById('pxpBootBanner')) return;
         var missing = [];
         if (typeof firebase === 'undefined') missing.push('Firebase');
-        if (typeof supabase === 'undefined') missing.push('Supabase');
         var text = missing.length
           ? 'Could not load ' + missing.join(' and ') + '. Check your internet connection, then reload.'
           : 'The app is still loading. Check your internet connection, then reload.';
