@@ -14,7 +14,9 @@
       background: #0B0D10 url('./welcome-splash.jpg') center center / cover no-repeat;
     }
     #splashScreen.hidden { display: none; }
+    .hidden { display: none !important; }
   </style>
+  <link rel="stylesheet" href="./tailwind.css" />
   <meta name="description" content="PROJECT X PERCENT — Fragrance Beyond Limits. Earn points, grow your balance, and enjoy the luxury experience." />
   <meta name="author" content="Joemer Lucero" />
   <meta name="owner" content="Joemer Lucero" />
@@ -2309,43 +2311,6 @@
     </div>
   </div>
 
-  <!-- Tailwind loads at the end of the page so the splash screen paints at once. -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    if (typeof tailwind !== 'undefined') {
-      // Configure Tailwind CSS theme tokens for PROJECT X PERCENT
-      tailwind.config = {
-        darkMode: 'class',
-        theme: {
-          extend: {
-            fontFamily: {
-              serif: ['Cormorant Garamond', 'Georgia', 'serif'],
-              sans: ['Plus Jakarta Sans', 'Inter', 'sans-serif'],
-            },
-            colors: {
-              obsidian: {
-                950: '#0B0D10',
-                900: '#101318',
-                850: '#151921',
-                800: '#1B202A',
-              },
-              champagne: {
-                200: '#F6E7C6',
-                300: '#E8CFA0',
-                400: '#D4AF37',
-                500: '#B58E2A',
-              }
-            }
-          }
-        }
-      };
-    } else {
-      // Tailwind did not load: keep the page sections hidden as designed.
-      var pxpHiddenStyle = document.createElement('style');
-      pxpHiddenStyle.textContent = '.hidden{display:none!important}';
-      document.head.appendChild(pxpHiddenStyle);
-    }
-  </script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script>if (typeof firebase === 'undefined') document.write('<script src="https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-app-compat.js"><\/script>');</script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -7695,7 +7660,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=60').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=61').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button

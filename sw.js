@@ -1,10 +1,11 @@
-const CACHE_NAME = 'pxp-v60';
+const CACHE_NAME = 'pxp-v61';
 const ASSETS = [
   '/',
   '/index.html',
   '/privacy-policy.html',
   '/admin.html',
   '/manifest.json',
+  '/tailwind.css',
   '/icon-192.png',
   '/icon-512.png',
   '/welcome-splash.jpg'
