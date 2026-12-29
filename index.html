@@ -2165,7 +2165,8 @@
              data-full-width-responsive="true"></ins>
       </div>
       <div class="go-actions">
-        <button id="gameAdRewardBtn" type="button" onclick="watchGameAdToContinue()" class="btn-champagne go-primary">
+        <button id="gameAdRewardBtn" type="button" onclick="watchGameAdToContinue()" class="btn-champagne go-primary flex items-center justify-center gap-2">
+          <span id="gameAdRewardSpinner" class="hidden w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
           <span id="gameAdRewardLabel">▶ Watch Video to Continue</span>
         </button>
         <button id="gameAdPlayAgainBtn" type="button" onclick="retryGameFromAd()" class="btn-obsidian go-secondary">Play Again</button>
@@ -2176,6 +2177,15 @@
   </div>
 
   </main>
+
+  <!-- Small ad wait popup -->
+  <div id="adWaitPopup" class="hidden fixed inset-0 z-[100] flex items-center justify-center px-4">
+    <div class="absolute inset-0 bg-black/50" onclick="hideAdWaitPopup()"></div>
+    <div class="relative w-full max-w-xs lux-card p-4 text-center space-y-3 border border-champagne-300/30">
+      <div id="adWaitSpinner" class="w-6 h-6 border-2 border-champagne-300 border-t-transparent rounded-full animate-spin mx-auto"></div>
+      <p id="adWaitText" class="text-sm text-white leading-relaxed">No ads available at the moment. Please wait.</p>
+    </div>
+  </div>
 
   <!-- Floating chat + Telegram buttons, side by side -->
   <div class="float-actions">
@@ -6218,27 +6228,32 @@
         rewardAdInProgress = true;
         refreshAdDebug();
         const labelEl = document.getElementById('gameAdRewardLabel');
+        const spinnerEl = document.getElementById('gameAdRewardSpinner');
         const prevLabel = labelEl ? labelEl.textContent : '';
         const setLabel = (text) => { if (labelEl) labelEl.textContent = text; };
+        if (spinnerEl) spinnerEl.classList.remove('hidden');
         setLabel('Loading video ad...');
         // Ask for a fresh ad right away, then wait longer on slow networks.
         try { if (typeof ads.isRewardedLoaded !== 'function' || !ads.isRewardedLoaded()) reloadAdmobRewarded(); } catch (e) {}
         waitForAdmobAd(ads, 'rewarded', 26).then((ready) => {
           if (!ready) {
             rewardAdInProgress = false;
+            if (spinnerEl) spinnerEl.classList.add('hidden');
             setLabel(prevLabel);
             admobLoadTries = 0;
             reloadAdmobRewarded();
             scheduleAdmobRetry(4000);
             refreshAdDebug();
             console.warn('AdMob rewarded not ready:', admobLastError || 'no ad loaded');
-            showToast('Video ad is still loading. Check your internet and tap again.');
+            showAdWaitPopup('No ads available at the moment. Please wait.');
+            setTimeout(hideAdWaitPopup, 2500);
             return;
           }
           Promise.resolve()
             .then(() => showRewardedFn())
             .then((result) => {
               rewardAdInProgress = false;
+              if (spinnerEl) spinnerEl.classList.add('hidden');
               setLabel(prevLabel);
               if (!result || result.ok !== false) grantGameContinue();
               else showToast('Watch the whole video to continue.');
@@ -6247,12 +6262,13 @@
             })
             .catch((error) => {
               rewardAdInProgress = false;
+              if (spinnerEl) spinnerEl.classList.add('hidden');
               setLabel(prevLabel);
               const reason = String((error && (error.code || error.message)) || error);
               admobLastError = reason;
               console.warn('AdMob rewarded failed:', reason);
               if (/dismiss|cancel|close|skip/i.test(reason)) showToast('Watch the whole video to continue.');
-              else showToast('No ads available right now. Please wait.');
+              else { showAdWaitPopup('No ads available at the moment. Please wait.'); setTimeout(hideAdWaitPopup, 2500); }
               admobLoadTries = 0;
               reloadAdmobRewarded();
               scheduleAdmobRetry(3000);
@@ -6374,6 +6390,17 @@
 
     function closeGameAd() {
       hideGameAdOverlay();
+    }
+
+    function showAdWaitPopup(message) {
+      const popup = document.getElementById('adWaitPopup');
+      const text = document.getElementById('adWaitText');
+      if (text && message) text.textContent = message;
+      if (popup) popup.classList.remove('hidden');
+    }
+    function hideAdWaitPopup() {
+      const popup = document.getElementById('adWaitPopup');
+      if (popup) popup.classList.add('hidden');
     }
 
     function watchGameAdToContinue() {
