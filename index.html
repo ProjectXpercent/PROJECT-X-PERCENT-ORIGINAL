@@ -4410,7 +4410,7 @@
         if (finalEl) {
           finalEl.textContent = 'Final Result: ' + finalResult.toUpperCase();
           finalEl.className = 'text-center py-2 rounded-lg font-bold text-lg ' +
-            (finalResult.toLowerCase() === 'legit'
+            (/legit/i.test(finalResult)
               ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
               : 'bg-rose-500/20 text-rose-300 border border-rose-400/40');
         }
