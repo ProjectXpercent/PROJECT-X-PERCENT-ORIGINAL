@@ -7,6 +7,7 @@
   <link rel="preload" as="image" href="./welcome-splash.jpg" fetchpriority="high" />
   <style>
     /* Welcome image shows at once on open, before any other style or script finishes. */
+    html, body { background: #0B0D10; }
     #splashScreen {
       position: fixed;
       inset: 0;
@@ -7697,7 +7698,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=59').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=60').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
