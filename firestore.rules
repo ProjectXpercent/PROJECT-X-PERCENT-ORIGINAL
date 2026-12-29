@@ -57,7 +57,7 @@ service cloud.firestore {
         && data.displayName is string
         && data.displayName.size() <= 100
         && data.currency in ['PHP', 'USD']
-        && data.activeTab in ['shop', 'game', 'reseller', 'referrals']
+        && data.activeTab in ['shop', 'game', 'task', 'reseller', 'referrals']
         && data.activeGame == 'menu'
         && data.pianoSong is string
         && data.pianoSong.size() <= 100
