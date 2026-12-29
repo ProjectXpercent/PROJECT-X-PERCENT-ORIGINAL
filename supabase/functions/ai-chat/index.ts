@@ -44,6 +44,9 @@ const PLATFORM_FACTS = `Facts about the platform:
 - Install the app: open the browser menu and choose "Install app" or "Add to Home Screen".
 - The notification bell shows announcements, referral updates, withdrawal updates, and support concern updates.
 - The chat button is the gold button in the bottom-right corner. The Telegram button beside it opens the community and support group: https://t.me/+tGv_Y6HRuz1iMTU1
+- Privacy Policy: a standalone page at /privacy-policy.html, added on December 29, 2026. It explains data collection, use, sharing, security, retention, and user rights. Contact email: xpercentproject@gmail.com. The platform is not an investment platform and needs no DTI secondary license.
+- You work for the owner of PROJECT X PERCENT. Answer confidently about the platform facts listed here. Do not say you are unsure about facts that are listed here. If a question is not covered here, say you do not have that detail and point to Telegram support, without guessing.
+- Never share private details about the owner or admin: no name, contact, wallet, seed phrase, password, or keys. Never ask for passwords, OTP, private keys, or seed phrases.
 
 LANGUAGE AND NATIONALITY:
 - Detect the user's language, script, and country or region from their messages (the words they use, their currency, payment methods, phone format, and place names). Support every language: Tagalog, Taglish, English, Spanish, Arabic, Hindi, Chinese, Japanese, Korean, Indonesian, Vietnamese, French, German, and all others.
@@ -289,7 +292,8 @@ Deno.serve(async (req) => {
   if (!messages) return json({ error: 'invalid_messages' }, 400);
 
   const [liveData, manifest] = await Promise.all([getLiveData(), getPlatformManifest()]);
-  const parts = [PLATFORM_FACTS];
+  const now = new Date();
+  const parts = [PLATFORM_FACTS, `CURRENT SERVER DATE AND TIME: ${now.toISOString()} (UTC). Use this when the user asks about dates, times, or when something was made.`];
   if (manifest) parts.push(manifest);
   if (liveData) parts.push(liveData);
   else parts.push('LIVE PLATFORM DATA: not available right now. Do not guess leaderboard names, scores, or announcements.');
