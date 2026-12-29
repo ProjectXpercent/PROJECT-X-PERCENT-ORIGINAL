@@ -5708,6 +5708,7 @@
     let admobEventsBound = false;
     let admobRetryTimer = null;
     let admobLoadTries = 0;
+    let admobLastError = '';
     let freeAppAdsPoll = null;
     let gameOverInlineAdRequested = false;
     let bannerAdRequested = false;
@@ -5723,11 +5724,11 @@
       return null;
     }
 
+    // Only the rewarded ad matters for Flappy Bird lives. The interstitial is
+    // optional, so a missing one must not keep the rewarded ad retrying.
     function admobNeedsLoad(ads) {
       try {
-        const needRew = typeof ads.loadRewarded === 'function' && typeof ads.isRewardedLoaded === 'function' && !ads.isRewardedLoaded();
-        const needInt = typeof ads.loadInterstitial === 'function' && typeof ads.isInterstitialLoaded === 'function' && !ads.isInterstitialLoaded();
-        return Boolean(needRew || needInt);
+        return Boolean(typeof ads.loadRewarded === 'function' && typeof ads.isRewardedLoaded === 'function' && !ads.isRewardedLoaded());
       } catch (e) {
         return false;
       }
@@ -5742,8 +5743,12 @@
           const name = String((ev && (ev.event || ev.type)) || '').toLowerCase();
           if (!name) return;
           if (name.indexOf('initialized') !== -1) {
+            admobLoadTries = 0;
             preloadAdmobAds();
           } else if (name.indexOf('fail') !== -1 || name.indexOf('error') !== -1) {
+            const detail = ev && (ev.message || ev.reason || ev.code || ev.error);
+            admobLastError = String(detail || name);
+            console.warn('AdMob event:', name, admobLastError);
             scheduleAdmobRetry(5000);
           }
         });
@@ -5752,7 +5757,7 @@
 
     function scheduleAdmobRetry(delay) {
       if (admobRetryTimer) return;
-      if (admobLoadTries >= 8) return;
+      if (admobLoadTries >= 40) return;
       admobLoadTries += 1;
       admobRetryTimer = setTimeout(() => {
         admobRetryTimer = null;
@@ -5801,8 +5806,11 @@
 
     function reloadAdmobRewarded() {
       const ads = freeAppAds();
-      if (!ads || typeof ads.loadRewarded !== 'function') return;
-      try { ads.loadRewarded(ADMOB_REWARDED_UNIT || undefined); } catch (e) {}
+      if (!ads) return;
+      try {
+        if (typeof ads.loadRewarded === 'function') ads.loadRewarded(ADMOB_REWARDED_UNIT || undefined);
+        else if (typeof ads.loadRewardedInterstitial === 'function') ads.loadRewardedInterstitial(ADMOB_REWARDED_UNIT || undefined);
+      } catch (e) {}
     }
 
     // Waits a short time for the preloaded ad to be ready.
@@ -5902,7 +5910,12 @@
     // Requests a rewarded video ad with timer. The player continues after watching.
     function requestRewardedContinueAd() {
       const ads = freeAppAds();
-      if (ads && typeof ads.showRewarded === 'function') {
+      // showRewarded is the normal case. showRewardedInterstitial is a fallback
+      // in case the app only has a rewarded interstitial unit in the builder.
+      const showRewardedFn = ads && (typeof ads.showRewarded === 'function'
+        ? () => ads.showRewarded()
+        : (typeof ads.showRewardedInterstitial === 'function' ? () => ads.showRewardedInterstitial() : null));
+      if (showRewardedFn) {
         const labelEl = document.getElementById('gameAdRewardLabel');
         const prevLabel = labelEl ? labelEl.textContent : '';
         const setLabel = (text) => { if (labelEl) labelEl.textContent = text; };
@@ -5910,13 +5923,15 @@
         waitForAdmobAd(ads, 'rewarded', 16).then((ready) => {
           if (!ready) {
             setLabel(prevLabel);
+            admobLoadTries = 0;
             reloadAdmobRewarded();
             scheduleAdmobRetry(4000);
+            console.warn('AdMob rewarded not ready:', admobLastError || 'no ad loaded');
             showToast('Video ad is still loading. Check your internet and tap again.');
             return;
           }
           Promise.resolve()
-            .then(() => ads.showRewarded())
+            .then(() => showRewardedFn())
             .then((result) => {
               setLabel(prevLabel);
               if (!result || result.ok !== false) grantGameContinue();
@@ -5926,8 +5941,10 @@
             .catch((error) => {
               setLabel(prevLabel);
               const reason = String((error && (error.code || error.message)) || error);
+              console.warn('AdMob rewarded failed:', reason);
               if (/dismiss|cancel|close|skip/i.test(reason)) showToast('Watch the whole video to continue.');
               else showToast('No video ad available right now. Try again in a moment.');
+              admobLoadTries = 0;
               reloadAdmobRewarded();
               scheduleAdmobRetry(3000);
             });
@@ -7330,7 +7347,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=47').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=48').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
