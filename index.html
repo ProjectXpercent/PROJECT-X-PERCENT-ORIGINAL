@@ -2441,6 +2441,80 @@
     const PHP_TO_USD = 0.0175;
     const MIN_WITHDRAWAL_PHP = 5;
     const MIN_WITHDRAWAL_USD = Math.ceil(MIN_WITHDRAWAL_PHP * PHP_TO_USD * 100) / 100;
+    // The bundled APK opens the page from the phone (appassets.androidplatform.net).
+    // A sound or picture that is not inside the package is loaded from the live site.
+    const PXP_LIVE_ORIGIN = 'https://projectxpercent.online/';
+    const PXP_LIVE_FALLBACK = (function () {
+      try {
+        const h = location.hostname;
+        const localHost = h === 'projectxpercent.online' || h === 'localhost' || h === '127.0.0.1' || !h;
+        return !(localHost || /style\.dev$/.test(h) || /preview/i.test(h) || /agent37\.app$/.test(h));
+      } catch (e) { return true; }
+    })();
+    function pxpLiveUrl(src) {
+      return PXP_LIVE_ORIGIN + String(src).replace(/^\.?\//, '');
+    }
+    // Plays the file inside the app first; if it is missing, plays it from the live site.
+    function createPxpAudio(src) {
+      const isRemote = /^(https?:|data:|blob:)/i.test(src);
+      const urls = (isRemote || !PXP_LIVE_FALLBACK) ? [src] : [src, pxpLiveUrl(src)];
+      let idx = 0;
+      let wantPlay = false;
+      const audio = new Audio(urls[0]);
+      audio.preload = 'auto';
+      const nativePlay = audio.play.bind(audio);
+      const nativePause = audio.pause.bind(audio);
+      audio.play = function () {
+        wantPlay = true;
+        try {
+          const p = nativePlay();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+          return p;
+        } catch (e) {
+          return Promise.reject(e);
+        }
+      };
+      audio.pause = function () {
+        wantPlay = false;
+        try { nativePause(); } catch (e) {}
+      };
+      if (urls.length > 1) {
+        audio.addEventListener('error', () => {
+          if (idx + 1 >= urls.length) return;
+          idx += 1;
+          audio.src = urls[idx];
+          try { audio.load(); } catch (e) {}
+          if (wantPlay) {
+            try {
+              const p = nativePlay();
+              if (p && typeof p.catch === 'function') p.catch(() => {});
+            } catch (e) {}
+          }
+        });
+      }
+      return audio;
+    }
+    function fetchPxpAsset(src) {
+      const urls = PXP_LIVE_FALLBACK ? [src, pxpLiveUrl(src)] : [src];
+      function attempt(i) {
+        return fetch(urls[i]).then((r) => {
+          if (r.ok) return r;
+          return Promise.reject(new Error('fetch failed'));
+        }).catch((e) => {
+          if (i + 1 < urls.length) return attempt(i + 1);
+          throw e;
+        });
+      }
+      return attempt(0);
+    }
+    function loadPxpImage(img, src) {
+      img.src = src;
+      if (!PXP_LIVE_FALLBACK || /^(https?:|data:|blob:)/i.test(src)) return;
+      img.addEventListener('error', function retry() {
+        img.removeEventListener('error', retry);
+        img.src = pxpLiveUrl(src);
+      });
+    }
     // Country check: players outside the Philippines use USD and can withdraw
     // with Solana (SOL) only.
     let visitorCountry = '';
@@ -5075,8 +5149,8 @@
       if (!ctx) return;
       pianoSampleTried = true;
       try {
-        fetch('music/piano-note.wav')
-          .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('sample fetch failed'))))
+        fetchPxpAsset('music/piano-note.wav')
+          .then((r) => r.arrayBuffer())
           .then((b) => ctx.decodeAudioData(b))
           .then((buf) => { pianoSampleBuf = buf; })
           .catch(() => {});
@@ -5109,7 +5183,7 @@
       if (customAudio || defaultTrackLoaded || appState.muted) return;
       defaultTrackLoaded = true;
       try {
-        customAudio = new Audio(PIANO_DEFAULT_TRACK);
+        customAudio = createPxpAudio(PIANO_DEFAULT_TRACK);
         customAudio.loop = false;
         customAudio.volume = 0.7;
         customAudio.addEventListener('ended', handlePianoSongEnded);
@@ -5288,11 +5362,11 @@
     const GEHLEE_TRACK_SRC = PIANO_DEFAULT_TRACK;
     const GEHLEE_BG_SRC = './GEHLEE%20-%20Closer.jpeg';
     const gehleeBgImg = new Image();
-    gehleeBgImg.src = GEHLEE_BG_SRC;
+    loadPxpImage(gehleeBgImg, GEHLEE_BG_SRC);
     const BAGYO_TRACK_SRC = 'music/ako%20ang%20bagyo%20-%20SHEAN%20Wish%20107.5%20Bus.mp3';
     const BAGYO_BG_SRC = 'images%20%2810%29.jpeg';
     const bagyoBgImg = new Image();
-    bagyoBgImg.src = BAGYO_BG_SRC;
+    loadPxpImage(bagyoBgImg, BAGYO_BG_SRC);
     let pianoBgImg = null;
 
     function loadCustomSong(input) {
@@ -5331,7 +5405,7 @@
           try { customAudio.pause(); } catch (e) {}
           try { URL.revokeObjectURL(customAudio.src); } catch (e) {}
         }
-        customAudio = new Audio(src);
+        customAudio = createPxpAudio(src);
         customAudio.loop = false;
         customAudio.volume = 0.7;
         customAudio.addEventListener('ended', handlePianoSongEnded);
@@ -5686,17 +5760,24 @@
     };
     const flappySounds = {};
 
+    function preloadFlappySounds() {
+      try {
+        Object.keys(FLAPPY_SOUND_URLS).forEach((key) => {
+          if (!flappySounds[key]) flappySounds[key] = createPxpAudio(FLAPPY_SOUND_URLS[key]);
+        });
+      } catch (e) {}
+    }
+
     function playFlappySound(key) {
       if (appState.muted) return;
       try {
         const url = FLAPPY_SOUND_URLS[key];
         if (!url) return;
         if (!flappySounds[key]) {
-          flappySounds[key] = new Audio(url);
-          flappySounds[key].preload = 'auto';
+          flappySounds[key] = createPxpAudio(url);
         }
         const audio = flappySounds[key];
-        audio.currentTime = 0;
+        try { audio.currentTime = 0; } catch (e) {}
         const playPromise = audio.play();
         if (playPromise && typeof playPromise.catch === 'function') playPromise.catch(() => {});
       } catch (e) {}
@@ -7424,6 +7505,7 @@
     window.addEventListener('freeappready', () => { startFreeAppAdsPoll(); preloadAdmobAds(); }, { once: true });
     syncFlappyCanvasSize();
     syncPianoCanvasSize();
+    preloadFlappySounds();
     requestAnimationFrame(mainLoop);
     window.__pxpBootDone = true;
     var bootBanner = document.getElementById('pxpBootBanner');
@@ -7433,7 +7515,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=50').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=51').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
