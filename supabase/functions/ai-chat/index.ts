@@ -29,14 +29,17 @@ const MAX_REQUESTS_PER_MINUTE = 12;
 const MIN_GAP_MS = 1200;
 
 const PLATFORM_FACTS = `Facts about the platform:
-- Players earn points by playing games: Flappy Bird and Piano Tiles. Open the Play Games tab, pick a game, and play. Each point adds PHP 0.001 to the balance.
+- Main menus (shown on the dashboard): Shop, Play Games, Task Center, Referrals, and Scam Detector. Task Center, Referrals, and Scam Detector open as pop-up windows. Shop and Play Games switch the main view.
+- Players earn points by playing games: Flappy Bird and Piano Tiles. Open Play Games, pick a game, and play. Each point adds PHP 0.001 to the balance.
 - Every new account gets a free PHP 1,000.00 starting balance.
 - Withdraw: open the balance bar, then Withdraw.
 - Philippines: minimum PHP 5.00; methods are GCash, Maya, Bank Transfer, or Solana (SOL); the amount is entered in PHP.
 - Outside the Philippines: the amount is entered in USD, minimum $0.09, and Solana (SOL) is the only method.
 - Requests worth PHP 150 or more go through admin review first. Smaller requests are processed automatically.
 - Withdrawal statuses: Pending (waiting), Processing (being sent), Completed (sent), Failed or Rejected (did not push through; the amount is returned to the balance).
-- Referrals: share your referral link from the Referrals tab. You earn PHP 2.00 (or the USD equivalent) for each invited friend who signs up and verifies their email.
+- Referrals: share your referral link from the Referrals menu. You earn PHP 2.00 (or the USD equivalent) for each invited friend who signs up and verifies their email.
+- Task Center: complete tasks listed there to earn extra balance. New tasks are added over time.
+- Scam Detector: open the Scam Detector menu, paste a link, and it checks if the link is a scam or legitimate. It shows a checklist with check marks and X marks, a short reason, and a final result of Scam or Legitimate. It also warns about missing secondary licenses (DTI/SEC) and that operators may disappear any day. PROJECT X PERCENT is not an investment platform, so it needs no secondary license.
 - Sign up with email or Google. Email users must click the verification link before logging in.
 - Install the app: open the browser menu and choose "Install app" or "Add to Home Screen".
 - The notification bell shows announcements, referral updates, withdrawal updates, and support concern updates.
@@ -145,6 +148,35 @@ async function restGet(path: string): Promise<{ rows: Record<string, unknown>[];
 }
 
 let liveCache = { at: 0, text: '' };
+let manifestCache = { at: 0, text: '' };
+
+async function getPlatformManifest(): Promise<string> {
+  if (manifestCache.text && Date.now() - manifestCache.at < 60_000) return manifestCache.text;
+  try {
+    const res = await fetch('https://projectxpercent.online/platform-manifest.json', {
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return '';
+    const data = await res.json().catch(() => null);
+    if (!data || typeof data !== 'object') return '';
+    const lines: string[] = ['CURRENT PLATFORM MENUS AND FEATURES (from the live site):'];
+    if (Array.isArray(data.menus)) {
+      lines.push('- Menus: ' + data.menus.join(', ') + '.');
+    }
+    if (Array.isArray(data.features)) {
+      for (const f of data.features) lines.push('- ' + String(f));
+    }
+    if (Array.isArray(data.recentChanges)) {
+      lines.push('- Recent changes:');
+      for (const c of data.recentChanges) lines.push('  * ' + String(c));
+    }
+    const text = lines.length > 1 ? lines.join('\n') : '';
+    manifestCache = { at: Date.now(), text };
+    return text;
+  } catch (_error) {
+    return '';
+  }
+}
 
 async function getLiveData(): Promise<string> {
   if (liveCache.text && Date.now() - liveCache.at < 60_000) return liveCache.text;
@@ -256,10 +288,12 @@ Deno.serve(async (req) => {
   const messages = parseMessages(body.messages);
   if (!messages) return json({ error: 'invalid_messages' }, 400);
 
-  const liveData = await getLiveData();
-  const systemPrompt = liveData
-    ? `${PLATFORM_FACTS}\n\n${liveData}`
-    : `${PLATFORM_FACTS}\n\nLIVE PLATFORM DATA: not available right now. Do not guess leaderboard names, scores, or announcements.`;
+  const [liveData, manifest] = await Promise.all([getLiveData(), getPlatformManifest()]);
+  const parts = [PLATFORM_FACTS];
+  if (manifest) parts.push(manifest);
+  if (liveData) parts.push(liveData);
+  else parts.push('LIVE PLATFORM DATA: not available right now. Do not guess leaderboard names, scores, or announcements.');
+  const systemPrompt = parts.join('\n\n');
 
   const payload = {
     systemInstruction: { parts: [{ text: systemPrompt }] },
