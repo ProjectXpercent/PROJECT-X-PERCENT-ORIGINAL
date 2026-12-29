@@ -1662,6 +1662,11 @@
           <span class="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Network</span>
           <span class="font-editorial text-lg font-bold text-white leading-tight">Referrals</span>
         </button>
+
+        <button id="nav-scam" type="button" onclick="selectView('scam')" class="nav-tile">
+          <span class="text-[10px] font-semibold uppercase tracking-widest text-rose-400">Safety</span>
+          <span class="font-editorial text-lg font-bold text-white leading-tight">Scam Check</span>
+        </button>
       </nav>
 
       <!-- Mobile Banner Slot (320x50 responsive container directly below 2x2 grid) -->
@@ -2050,6 +2055,48 @@
           <div id="taskList" class="space-y-2"></div>
           <div id="taskEmpty" class="text-center text-slate-400 text-sm py-4">
             No tasks available yet.
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 3b: SCAM CHECK ==================== -->
+      <section id="view-scam" class="hidden space-y-3">
+        <div class="lux-card p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+            <div>
+              <span class="text-[10px] font-semibold uppercase tracking-[0.2em] text-rose-300">
+                Safety
+              </span>
+              <h2 class="font-editorial text-2xl font-bold text-white leading-tight">
+                Scam Link Detector
+              </h2>
+            </div>
+            <span id="scamBadge" class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/10 text-slate-300">
+              Ready
+            </span>
+          </div>
+
+          <p class="text-sm text-slate-300">
+            I-paste ang link na gusto mong suriin. Suriin ng AI kung scam, suspicious, o ligtas.
+          </p>
+
+          <div class="space-y-2">
+            <input id="scamUrlInput" type="url" placeholder="https://example.com" class="w-full px-3 py-2 rounded-lg bg-obsidian-950/60 border border-white/10 text-white text-sm focus:outline-none focus:border-rose-300/60" />
+            <button id="scamCheckBtn" type="button" onclick="runScamCheck()" class="btn-champagne w-full py-2 text-sm font-semibold">
+              Suriin ang Link
+            </button>
+          </div>
+
+          <div id="scamResult" class="hidden lux-card p-3 space-y-2 border border-white/10">
+            <div class="flex items-center gap-2">
+              <span id="scamVerdictPill" class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider">-</span>
+              <span class="text-xs text-slate-400" id="scamModelLabel"></span>
+            </div>
+            <p id="scamReason" class="text-sm text-slate-200 leading-relaxed"></p>
+          </div>
+
+          <div id="scamEmpty" class="text-center text-slate-400 text-xs py-2">
+            Walang resulta pa. Mag-paste ng link at pindutin ang "Suriin".
           </div>
         </div>
       </section>
@@ -2591,7 +2638,7 @@
         return {
           ...createDefaultState(),
           currency: parsed.currency === 'USD' ? 'USD' : 'PHP',
-          activeTab: (parsed.activeTab === 'reseller' ? 'task' : (['shop', 'game', 'task', 'referrals'].includes(parsed.activeTab) ? parsed.activeTab : 'shop')),
+          activeTab: (parsed.activeTab === 'reseller' ? 'task' : (['shop', 'game', 'task', 'referrals', 'scam'].includes(parsed.activeTab) ? parsed.activeTab : 'shop')),
           activeGame: ['menu', 'flappy', 'piano'].includes(parsed.activeGame) ? parsed.activeGame : 'menu',
           pianoSong: parsed.pianoSong || 'let_it_be',
           backingMusicEnabled: parsed.backingMusicEnabled !== false,
@@ -2647,6 +2694,7 @@
     const SUPABASE_WITHDRAW_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/withdraw` : '';
     const SUPABASE_AUTOPAY_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/auto-payout-solana` : '';
     const SUPABASE_AI_CHAT_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/ai-chat` : '';
+    const SUPABASE_SCAM_CHECK_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/scam-check` : '';
     // Keep this in sync with REWARD_PHP_PER_POINT in supabase/functions/balance/index.ts.
     const REWARD_PHP_PER_POINT = 0.001;
     const MAX_REWARD_SCORE = 5000;
@@ -2960,7 +3008,7 @@
         ...appState,
         currentUser: data.displayName || appState.currentUser,
         currency: isOutsidePhilippines() ? 'USD' : (data.currency === 'USD' ? 'USD' : 'PHP'),
-        activeTab: (localTab === 'reseller' ? 'task' : (['shop', 'game', 'task', 'referrals'].includes(localTab) ? localTab : (data.activeTab === 'reseller' ? 'task' : (['shop', 'game', 'task', 'referrals'].includes(data.activeTab) ? data.activeTab : 'shop')))),
+        activeTab: (localTab === 'reseller' ? 'task' : (['shop', 'game', 'task', 'referrals', 'scam'].includes(localTab) ? localTab : (data.activeTab === 'reseller' ? 'task' : (['shop', 'game', 'task', 'referrals', 'scam'].includes(data.activeTab) ? data.activeTab : 'shop')))),
         activeGame: ['menu', 'flappy', 'piano'].includes(localGame) ? localGame : 'menu',
         pianoSong: typeof data.pianoSong === 'string' ? data.pianoSong : 'let_it_be',
         backingMusicEnabled: data.backingMusicEnabled !== false,
@@ -4291,6 +4339,57 @@
       return 'PX' + md5Hex(String(uid)).slice(0, 8).toUpperCase();
     }
 
+    let scamCheckBusy = false;
+
+    async function runScamCheck() {
+      if (scamCheckBusy) return;
+      const input = document.getElementById('scamUrlInput');
+      const btn = document.getElementById('scamCheckBtn');
+      const result = document.getElementById('scamResult');
+      const empty = document.getElementById('scamEmpty');
+      const pill = document.getElementById('scamVerdictPill');
+      const reasonEl = document.getElementById('scamReason');
+      const modelEl = document.getElementById('scamModelLabel');
+      if (!input) return;
+      const url = String(input.value || '').trim();
+      if (!url) { showToast('I-paste muna ang link.'); return; }
+      if (!SUPABASE_SCAM_CHECK_URL) { showToast('Scam check hindi available ngayon.'); return; }
+      scamCheckBusy = true;
+      if (btn) { btn.disabled = true; btn.textContent = 'Sinusuri...'; }
+      if (result) result.classList.add('hidden');
+      if (empty) empty.classList.add('hidden');
+      try {
+        const res = await fetch(SUPABASE_SCAM_CHECK_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY },
+          body: JSON.stringify({ url })
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data) {
+          const err = (data && data.error) ? data.error : 'error';
+          showToast('Hindi masuri ang link: ' + err);
+          if (empty) empty.classList.remove('hidden');
+          return;
+        }
+        const verdict = String(data.verdict || 'suspicious').toLowerCase();
+        const reason = String(data.reason || '').trim();
+        const label = verdict === 'scam' ? 'SCAM' : (verdict === 'safe' ? 'LIGTAS' : 'SUSPICIOUS');
+        const color = verdict === 'scam' ? 'bg-rose-500/20 text-rose-300 border border-rose-400/40'
+          : (verdict === 'safe' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+            : 'bg-amber-500/20 text-amber-300 border border-amber-400/40');
+        if (pill) { pill.textContent = label; pill.className = 'px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ' + color; }
+        if (reasonEl) reasonEl.textContent = reason || 'Walang paliwanag.';
+        if (modelEl) modelEl.textContent = data.model ? ('Model: ' + data.model) : '';
+        if (result) result.classList.remove('hidden');
+      } catch (_e) {
+        showToast('Network error. Subukan ulit.');
+        if (empty) empty.classList.remove('hidden');
+      } finally {
+        scamCheckBusy = false;
+        if (btn) { btn.disabled = false; btn.textContent = 'Suriin ang Link'; }
+      }
+    }
+
     async function loadReferrals() {
       if (!supabaseBalanceReady() || !activeFirebaseUser) return;
       if (!referralState.code && activeFirebaseUser.uid) {
@@ -4967,7 +5066,7 @@
           : 'btn-obsidian px-2.5 py-2 text-[11px] text-slate-400 shrink-0';
       }
 
-      ['shop', 'game', 'task', 'referrals'].forEach((t) => {
+      ['shop', 'game', 'task', 'referrals', 'scam'].forEach((t) => {
         document.getElementById(`view-${t}`).classList.toggle('hidden', appState.activeTab !== t);
         document.getElementById(`nav-${t}`).classList.toggle('active', appState.activeTab === t);
       });
@@ -7520,7 +7619,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=58').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=59').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
