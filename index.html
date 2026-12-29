@@ -6051,7 +6051,7 @@
       try {
         if (typeof ads.isInterstitialLoaded === 'function') parts.push('Fullscreen: ' + (ads.isInterstitialLoaded() ? 'ready' : 'loading'));
       } catch (e) {}
-      if (admobLastError) parts.push('Last error: ' + admobLastError);
+      if (admobLastError) parts.push('No ads available right now. Please wait.');
       return parts.join(' | ');
     }
 
@@ -6252,7 +6252,7 @@
               admobLastError = reason;
               console.warn('AdMob rewarded failed:', reason);
               if (/dismiss|cancel|close|skip/i.test(reason)) showToast('Watch the whole video to continue.');
-              else showToast('No video ad available right now. Try again in a moment.');
+              else showToast('No ads available right now. Please wait.');
               admobLoadTries = 0;
               reloadAdmobRewarded();
               scheduleAdmobRetry(3000);
