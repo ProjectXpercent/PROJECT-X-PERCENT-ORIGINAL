@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pxp-v61';
+const CACHE_NAME = 'pxp-v62';
 const ASSETS = [
   '/',
   '/index.html',
@@ -8,7 +8,11 @@ const ASSETS = [
   '/tailwind.css',
   '/icon-192.png',
   '/icon-512.png',
-  '/welcome-splash.jpg'
+  '/welcome-splash.jpg',
+  '/pxp-logo-96.png',
+  '/perfume-bg.jpg',
+  '/piano-tiles.jpeg',
+  '/flappy-bird.jpeg'
 ];
 
 self.addEventListener('install', (event) => {
