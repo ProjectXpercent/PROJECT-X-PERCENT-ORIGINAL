@@ -1368,12 +1368,33 @@
     input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
   </style>
   <script>
+    // Shows a message instead of a blank screen if the app fails to start.
     (function () {
-      try {
-        var h = location.hostname;
-        var allowed = h === 'projectxpercent.online' || h === 'localhost' || h === '127.0.0.1' || h === '' || /style\.dev$/.test(h) || /preview/i.test(h);
-        if (!allowed) { location.replace('https://projectxpercent.online'); return; }
-      } catch (e) {}
+      function showBootMessage(text) {
+        try {
+          var box = document.getElementById('pxpBootBanner');
+          if (!box) {
+            box = document.createElement('div');
+            box.id = 'pxpBootBanner';
+            box.style.cssText = 'position:fixed;left:10px;right:10px;top:10px;z-index:2147483647;background:#7f1d1d;color:#fff;font:600 13px/1.4 sans-serif;padding:12px 14px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.45);text-align:left;';
+            box.innerHTML = '<div id="pxpBootMsg"></div><button type="button" onclick="location.reload()" style="margin-top:8px;background:#fff;color:#7f1d1d;border:0;border-radius:8px;padding:6px 12px;font:700 12px sans-serif;">Reload</button>';
+            (document.body || document.documentElement).appendChild(box);
+          }
+          var msg = document.getElementById('pxpBootMsg');
+          if (msg) msg.textContent = text;
+        } catch (e) {}
+      }
+      window.__pxpShowBootError = showBootMessage;
+      window.addEventListener('error', function (ev) {
+        if (window.__pxpBootDone) return;
+        var m = ev && ev.message ? String(ev.message) : 'Files failed to load';
+        if (/Script error/i.test(m)) m = 'Files failed to load';
+        showBootMessage('App load error: ' + m);
+      });
+    })();
+  </script>
+  <script>
+    (function () {
       try { if (window.top !== window.self) { window.top.location = window.self.location; } } catch (e) {}
       document.addEventListener('contextmenu', function (e) { e.preventDefault(); }, true);
       document.addEventListener('dragstart', function (e) { e.preventDefault(); }, true);
@@ -7342,12 +7363,15 @@
     syncFlappyCanvasSize();
     syncPianoCanvasSize();
     requestAnimationFrame(mainLoop);
+    window.__pxpBootDone = true;
+    var bootBanner = document.getElementById('pxpBootBanner');
+    if (bootBanner) bootBanner.remove();
   </script>
   <script>
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=48').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=49').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
@@ -7369,6 +7393,21 @@
       window.__pxpInstallPrompt = null;
       const btn = document.getElementById('installAppBtn');
       if (btn) btn.classList.add('hidden');
+    });
+  </script>
+  <script>
+    // If a script from the internet did not load, show a clear message instead of a dead screen.
+    window.addEventListener('load', function () {
+      setTimeout(function () {
+        if (window.__pxpBootDone || document.getElementById('pxpBootBanner')) return;
+        var missing = [];
+        if (typeof firebase === 'undefined') missing.push('Firebase');
+        if (typeof supabase === 'undefined') missing.push('Supabase');
+        var text = missing.length
+          ? 'Could not load ' + missing.join(' and ') + '. Check your internet connection, then reload.'
+          : 'The app is still loading. Check your internet connection, then reload.';
+        if (typeof window.__pxpShowBootError === 'function') window.__pxpShowBootError(text);
+      }, 9000);
     });
   </script>
 </body>
