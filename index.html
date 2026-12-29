@@ -18,6 +18,7 @@
       background: #0B0D10 url('./welcome-splash.jpg') center center / cover no-repeat;
     }
     #splashScreen.hidden { display: none; }
+    #splashProgress { min-width: 6px; transition: width 120ms linear; }
     .hidden { display: none !important; }
   </style>
   <link rel="stylesheet" href="./tailwind.css" />
@@ -1417,6 +1418,78 @@
       </div>
     </section>
 
+  <script>
+    // Splash screen runs on its own, before Firebase or other external files load.
+    // So the welcome image and the loading bar never get stuck.
+    (function () {
+      var splash = document.getElementById('splashScreen');
+      if (!splash) return;
+      var bar = document.getElementById('splashProgress');
+      var pct = document.getElementById('splashPercent');
+      var minTime = 3000;
+      var maxTime = 7000;
+      var now = function () { return (window.performance && performance.now) ? performance.now() : Date.now(); };
+      var start = now();
+      window.__splashDone = false;
+      var imagesReady = false;
+      var srcs = ['./welcome-splash.jpg', './pxp-logo-96.png', './perfume-bg.jpg', './piano-tiles.jpeg', './flappy-bird.jpeg'];
+      var pending = srcs.length;
+      function imgDone() { pending -= 1; if (pending <= 0) imagesReady = true; }
+      srcs.forEach(function (src) {
+        var im = new Image();
+        var settled = false;
+        function done() { if (settled) return; settled = true; imgDone(); }
+        im.onload = function () { if (typeof im.decode === 'function') { im.decode().then(done, done); } else done(); };
+        im.onerror = done;
+        im.src = src;
+        setTimeout(done, 4000);
+      });
+      if (pending === 0) imagesReady = true;
+      var finished = false;
+      var lastPct = 4;
+      function paint(v) {
+        lastPct = Math.max(lastPct, Math.min(100, v));
+        if (bar) bar.style.width = lastPct + '%';
+        if (pct) pct.textContent = Math.round(lastPct) + '%';
+      }
+      function tick() {
+        if (finished) return;
+        paint(((now() - start) / minTime) * 100);
+        requestAnimationFrame(tick);
+      }
+      paint(4);
+      requestAnimationFrame(tick);
+      function hideSplash() {
+        if (finished) return;
+        finished = true;
+        paint(100);
+        setTimeout(function () {
+          splash.classList.add('hidden');
+          window.__splashDone = true;
+          var u = window.__pendingTelegramInviteUser;
+          if (u) { window.__pendingTelegramInviteUser = null; try { if (typeof maybeShowTelegramInvite === 'function') maybeShowTelegramInvite(u); } catch (e) {} }
+          try { if (typeof renderAll === 'function') renderAll(); } catch (e) {}
+          if (typeof window.__pxpAfterSplash === 'function') { try { window.__pxpAfterSplash(); } catch (e) {} }
+        }, 400);
+      }
+      var poll = setInterval(function () {
+        var elapsed = now() - start;
+        if ((elapsed >= minTime && imagesReady) || elapsed >= maxTime) {
+          clearInterval(poll);
+          hideSplash();
+        }
+      }, 100);
+      // Final safety: always hide the splash even if the timer above stops.
+      setTimeout(function () { clearInterval(poll); hideSplash(); }, maxTime + 1000);
+      // If the app still has not started (slow or blocked files), show a clear message with a Reload button.
+      setTimeout(function () {
+        if (!window.__pxpBootDone && typeof window.__pxpShowBootError === 'function') {
+          window.__pxpShowBootError('The app is still loading. Check your internet connection, then reload.');
+        }
+      }, 12000);
+    })();
+  </script>
+
     <!-- ==================== LOGIN & REGISTER PAGE (#loginPage) ==================== -->
     <section id="loginPage" class="hidden pt-4">
       <div class="lux-card p-5 text-center space-y-4">
@@ -2356,79 +2429,6 @@
     } catch (error) {}
 
     // Loads external perfume photography safely and keeps pure obsidian fallback on failure
-    function runSplashScreen() {
-      const splash = document.getElementById('splashScreen');
-      if (!splash) return;
-      const bar = document.getElementById('splashProgress');
-      const pct = document.getElementById('splashPercent');
-      const img = document.getElementById('splashImg');
-      window.__splashDone = false;
-      const minTime = 3000;
-      const startTime = performance.now();
-      // Wait until the main pictures are decoded so nothing appears bit by bit.
-      const KEY_IMAGES = ['./welcome-splash.jpg', './pxp-logo-96.png', './perfume-bg.jpg', './piano-tiles.jpeg', './flappy-bird.jpeg'];
-      let imagesReady = false;
-      const keyImagesDone = Promise.all(KEY_IMAGES.map((src) => new Promise((resolve) => {
-        const im = new Image();
-        let settled = false;
-        const done = () => { if (settled) return; settled = true; resolve(); };
-        im.onload = () => { if (typeof im.decode === 'function') { im.decode().then(done, done); } else done(); };
-        im.onerror = done;
-        im.src = src;
-        setTimeout(done, 5000);
-      }))).then(() => { imagesReady = true; });
-      let target = 0;
-      let progress = 0;
-      let finished = false;
-      function setTarget(v) { target = Math.max(target, Math.min(95, v)); }
-      function update() {
-        const elapsed = performance.now() - startTime;
-        // smooth progress toward 100 over minTime, but not below target
-        const timeBased = Math.min(100, (elapsed / minTime) * 100);
-        progress = Math.max(progress, timeBased);
-        if (bar) bar.style.width = progress + '%';
-        if (pct) pct.textContent = Math.round(progress) + '%';
-        if (!finished) requestAnimationFrame(update);
-      }
-      requestAnimationFrame(update);
-      // Progress now follows real elapsed time (smooth, no stalls).
-      // Finish after minTime (10s), regardless of load speed
-      function tryFinish() {
-        if (finished) return;
-        finished = true;
-        progress = 100;
-        if (bar) bar.style.width = '100%';
-        if (pct) pct.textContent = '100%';
-        setTimeout(() => {
-          splash.classList.add('hidden');
-          window.__splashDone = true;
-          const u = window.__pendingTelegramInviteUser;
-          if (u) { window.__pendingTelegramInviteUser = null; try { maybeShowTelegramInvite(u); } catch (e) {} }
-          try { renderAll(); } catch (e) {}
-        }, 500);
-      }
-      let finishedScheduled = false;
-      function finishSoon() {
-        if (finishedScheduled) return;
-        finishedScheduled = true;
-        tryFinish();
-      }
-      setTimeout(() => {
-        let waited = 0;
-        const poll = setInterval(() => {
-          if (imagesReady) { clearInterval(poll); finishSoon(); return; }
-          waited += 100;
-          if (waited >= 3000) { clearInterval(poll); finishSoon(); }
-        }, 100);
-      }, minTime);
-    }
-    // Start the splash timer now; do not wait for the full page load event.
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', runSplashScreen);
-    } else {
-      runSplashScreen();
-    }
-
     function initPerfumeBackground() {
       const shell = document.getElementById('appRoot');
       if (!shell) return;
