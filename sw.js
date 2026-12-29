@@ -1,7 +1,8 @@
-const CACHE_NAME = 'pxp-v52';
+const CACHE_NAME = 'pxp-v53';
 const ASSETS = [
   '/',
   '/index.html',
+  '/privacy-policy.html',
   '/admin.html',
   '/manifest.json',
   '/icon-192.png',

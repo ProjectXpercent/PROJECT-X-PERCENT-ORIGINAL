@@ -1540,6 +1540,11 @@
           </div>
           <button type="button" onclick="logoutUser()" class="w-full py-1 text-[10px] text-slate-400 underline">Use another email</button>
         </div>
+
+        <p class="pt-2 text-center text-[10px] text-slate-500 leading-relaxed">
+          By using this app, you agree to our
+          <a href="/privacy-policy.html" class="text-champagne-300 underline hover:text-champagne-200">Privacy Policy</a>.
+        </p>
       </div>
     </section>
 
@@ -2095,6 +2100,11 @@
         </div>
       </section>
 
+      <footer class="pb-4 text-center text-[10px] text-slate-500 leading-relaxed">
+        <a href="/privacy-policy.html" class="text-champagne-300 underline hover:text-champagne-200">Privacy Policy</a>
+        <span class="mx-2">•</span>
+        <span>© 2026 PROJECT X PERCENT</span>
+      </footer>
     </section>
   <!-- Game-over screen with Google AdSense (Flappy Bird and Piano Tiles) -->
   <div id="gameAdOverlay" class="fixed inset-0 z-[95] hidden bg-black/80 flex items-center justify-center p-4">
@@ -7534,7 +7544,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=52').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=53').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
