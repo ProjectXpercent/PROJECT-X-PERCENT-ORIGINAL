@@ -474,6 +474,14 @@
       margin-top: 18px;
     }
 
+    .go-debug {
+      margin-top: 10px;
+      font-size: 10px;
+      line-height: 1.45;
+      color: #94A3B8;
+      word-break: break-word;
+    }
+
     .go-primary {
       width: 100%;
       padding: 14px 12px;
@@ -2149,6 +2157,7 @@
         <button id="gameAdPlayAgainBtn" type="button" onclick="retryGameFromAd()" class="btn-obsidian go-secondary">Play Again</button>
         <button type="button" onclick="closeGameAd()" class="go-close">Close</button>
       </div>
+      <p id="gameAdDebug" class="go-debug hidden"></p>
     </div>
   </div>
 
@@ -5736,6 +5745,7 @@
     let gameOverAdContext = '';
     let gameAdApiReady = false;
     let rewardAdBreakStarted = false;
+    let rewardAdInProgress = false;
 
     // AdMob helpers for the APK (window.FreeApp.ads). The website keeps AdSense.
     function freeAppAds() {
@@ -5772,18 +5782,46 @@
             console.warn('AdMob event:', name, admobLastError);
             scheduleAdmobRetry(5000);
           }
+          refreshAdDebug();
         });
       } catch (e) {}
     }
 
     function scheduleAdmobRetry(delay) {
       if (admobRetryTimer) return;
-      if (admobLoadTries >= 40) return;
+      // Keep trying: a new AdMob unit can start filling after a delay.
+      const base = delay || 6000;
+      const wait = Math.min(30000, base + Math.min(admobLoadTries, 12) * 1500);
       admobLoadTries += 1;
       admobRetryTimer = setTimeout(() => {
         admobRetryTimer = null;
         preloadAdmobAds();
-      }, delay || 6000);
+        refreshAdDebug();
+      }, wait);
+    }
+
+    // Short status line for the APK, so ad problems can be reported.
+    function adDebugText() {
+      const ads = freeAppAds();
+      if (!window.FreeApp && !ads) return '';
+      if (!ads) return 'Ads are off in this app build. Rebuild the APK with AdMob ON in the builder.';
+      const parts = [];
+      try {
+        parts.push('Rewarded: ' + (typeof ads.isRewardedLoaded === 'function' ? (ads.isRewardedLoaded() ? 'ready' : 'loading') : 'unknown'));
+      } catch (e) {}
+      try {
+        if (typeof ads.isInterstitialLoaded === 'function') parts.push('Fullscreen: ' + (ads.isInterstitialLoaded() ? 'ready' : 'loading'));
+      } catch (e) {}
+      if (admobLastError) parts.push('Last error: ' + admobLastError);
+      return parts.join(' | ');
+    }
+
+    function refreshAdDebug() {
+      const el = document.getElementById('gameAdDebug');
+      if (!el) return;
+      const text = adDebugText();
+      el.classList.toggle('hidden', !text);
+      if (text) el.textContent = text;
     }
 
     function startFreeAppAdsPoll() {
@@ -5937,16 +5975,23 @@
         ? () => ads.showRewarded()
         : (typeof ads.showRewardedInterstitial === 'function' ? () => ads.showRewardedInterstitial() : null));
       if (showRewardedFn) {
+        if (rewardAdInProgress) return;
+        rewardAdInProgress = true;
+        refreshAdDebug();
         const labelEl = document.getElementById('gameAdRewardLabel');
         const prevLabel = labelEl ? labelEl.textContent : '';
         const setLabel = (text) => { if (labelEl) labelEl.textContent = text; };
         setLabel('Loading video ad...');
-        waitForAdmobAd(ads, 'rewarded', 16).then((ready) => {
+        // Ask for a fresh ad right away, then wait longer on slow networks.
+        try { if (typeof ads.isRewardedLoaded !== 'function' || !ads.isRewardedLoaded()) reloadAdmobRewarded(); } catch (e) {}
+        waitForAdmobAd(ads, 'rewarded', 26).then((ready) => {
           if (!ready) {
+            rewardAdInProgress = false;
             setLabel(prevLabel);
             admobLoadTries = 0;
             reloadAdmobRewarded();
             scheduleAdmobRetry(4000);
+            refreshAdDebug();
             console.warn('AdMob rewarded not ready:', admobLastError || 'no ad loaded');
             showToast('Video ad is still loading. Check your internet and tap again.');
             return;
@@ -5954,22 +5999,32 @@
           Promise.resolve()
             .then(() => showRewardedFn())
             .then((result) => {
+              rewardAdInProgress = false;
               setLabel(prevLabel);
               if (!result || result.ok !== false) grantGameContinue();
               else showToast('Watch the whole video to continue.');
               reloadAdmobRewarded();
+              refreshAdDebug();
             })
             .catch((error) => {
+              rewardAdInProgress = false;
               setLabel(prevLabel);
               const reason = String((error && (error.code || error.message)) || error);
+              admobLastError = reason;
               console.warn('AdMob rewarded failed:', reason);
               if (/dismiss|cancel|close|skip/i.test(reason)) showToast('Watch the whole video to continue.');
               else showToast('No video ad available right now. Try again in a moment.');
               admobLoadTries = 0;
               reloadAdmobRewarded();
               scheduleAdmobRetry(3000);
+              refreshAdDebug();
             });
         });
+        return;
+      }
+      if (!ads && window.FreeApp) {
+        refreshAdDebug();
+        showToast('Ads are off in this app build. Rebuild the APK with AdMob ON in the builder.');
         return;
       }
       if (typeof window.adBreak !== 'function' || !gameAdApiReady) {
@@ -6040,6 +6095,12 @@
         slotEl.classList.toggle('hidden', inApp);
       }
       overlay.classList.remove('hidden');
+      if (inApp && gameKey === 'flappy') {
+        try {
+          if (freeAppAds() && typeof freeAppAds().isRewardedLoaded === 'function' && !freeAppAds().isRewardedLoaded()) reloadAdmobRewarded();
+        } catch (e) {}
+      }
+      refreshAdDebug();
       // In the APK: show the AdMob video ad at once when a round ends.
       // On the website: keep the AdSense H5 game-over ad.
       // Flappy Bird now uses the rewarded video button (3 lives) instead of an
@@ -6077,6 +6138,7 @@
     function watchGameAdToContinue() {
       const overlay = document.getElementById('gameAdOverlay');
       if (!overlay || overlay.classList.contains('hidden')) return;
+      refreshAdDebug();
       requestRewardedContinueAd();
     }
 
@@ -7371,7 +7433,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=49').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=50').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
