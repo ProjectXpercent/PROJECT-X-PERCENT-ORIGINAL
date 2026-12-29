@@ -1666,7 +1666,7 @@
 
       <!-- Centered Scam Detector menu below the 2x2 grid -->
       <div class="flex justify-center">
-        <button id="nav-scam" type="button" onclick="selectView('scam')" class="nav-tile w-full max-w-xs">
+        <button id="nav-scam" type="button" onclick="openScamDetector()" class="nav-tile w-full max-w-xs">
           <span class="text-[10px] font-semibold uppercase tracking-widest text-rose-400">Safety</span>
           <span class="font-editorial text-lg font-bold text-white leading-tight">Scam Detector</span>
         </button>
@@ -2062,21 +2062,13 @@
         </div>
       </section>
 
-      <!-- ==================== VIEW 3b: SCAM DETECTOR ==================== -->
-      <section id="view-scam" class="hidden space-y-3">
-        <div class="lux-card p-4 space-y-3">
-          <div class="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
-            <div>
-              <span class="text-[10px] font-semibold uppercase tracking-[0.2em] text-rose-300">
-                Safety
-              </span>
-              <h2 class="font-editorial text-2xl font-bold text-white leading-tight">
-                Scam Detector
-              </h2>
-            </div>
-            <span id="scamBadge" class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/10 text-slate-300">
-              Ready
-            </span>
+      <!-- ==================== SCAM DETECTOR MODAL ==================== -->
+      <div id="scamModal" class="hidden fixed inset-0 z-50 flex items-center justify-center px-4">
+        <div class="absolute inset-0 bg-black/70" onclick="closeScamDetector()"></div>
+        <div class="relative w-full max-w-md lux-card p-4 space-y-3 border border-rose-400/30">
+          <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
+            <h2 class="font-editorial text-xl font-bold text-white">Scam Detector</h2>
+            <button type="button" onclick="closeScamDetector()" class="text-slate-400 hover:text-white text-lg leading-none">&times;</button>
           </div>
 
           <p class="text-sm text-slate-300">
@@ -2105,7 +2097,7 @@
             Walang resulta pa. Mag-paste ng link at pindutin ang "Suriin".
           </div>
         </div>
-      </section>
+      </div>
 
       <!-- ==================== VIEW 4: REFERRALS ==================== -->
       <section id="view-referrals" class="hidden space-y-3">
@@ -4347,6 +4339,19 @@
 
     let scamCheckBusy = false;
 
+    function openScamDetector() {
+      const modal = document.getElementById('scamModal');
+      if (modal) modal.classList.remove('hidden');
+      const input = document.getElementById('scamUrlInput');
+      if (input) input.focus();
+    }
+
+    function closeScamDetector() {
+      const modal = document.getElementById('scamModal');
+      if (modal) modal.classList.add('hidden');
+    }
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeScamDetector(); });
+
     async function runScamCheck() {
       if (scamCheckBusy) return;
       const input = document.getElementById('scamUrlInput');
@@ -5098,7 +5103,7 @@
           : 'btn-obsidian px-2.5 py-2 text-[11px] text-slate-400 shrink-0';
       }
 
-      ['shop', 'game', 'task', 'referrals', 'scam'].forEach((t) => {
+      ['shop', 'game', 'task', 'referrals'].forEach((t) => {
         document.getElementById(`view-${t}`).classList.toggle('hidden', appState.activeTab !== t);
         document.getElementById(`nav-${t}`).classList.toggle('active', appState.activeTab === t);
       });
