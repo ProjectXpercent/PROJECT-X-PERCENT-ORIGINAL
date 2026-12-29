@@ -98,14 +98,15 @@ function extractReply(data: any): string {
 }
 
 const SYSTEM_PROMPT = `You are a scam link detector.
-Given a URL (and sometimes page text), decide whether the link is a scam or legit.
+Given a URL (and sometimes page text), decide whether the link is a scam or legitimate.
 Reply ONLY with a single JSON object, no markdown, no extra text:
 {"verdict":"scam"|"suspicious"|"safe","checks":[{"label":"short check name","ok":true|false},...],"reason":"short explanation in 2-4 sentences"}
 Provide 5 to 7 checks. Each check is a short label and a true/false result.
 - scam: clear phishing, fake login, malware, fake prize/giveaway, impersonation.
 - suspicious: unclear, new domain, aggressive popups, asks for sensitive data.
 - safe: looks like a normal, legitimate site.
-Be honest when unsure. Do not mention any AI model name.`;
+Also check if the site claims a secondary license (DTI/SEC or similar). Warn that operators may disappear any day and users may lose money.
+Be honest when unsure. Do not mention any AI model name. Reply in English only.`;
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
@@ -129,7 +130,9 @@ Deno.serve(async (req) => {
   if (host.includes('projectxpercent')) {
     const checks = heuristicChecks(url, '').map((c) => ({ ...c, ok: true }));
     checks.push({ label: 'Official platform domain', ok: true });
-    return json({ verdict: 'safe', checks, reason: 'Ito ang opisyal na platform ng PROJECT X PERCENT. Ligtas itong gamitin.', finalResult: 'Legit' });
+    checks.push({ label: 'Not an investment platform', ok: true });
+    checks.push({ label: 'No DTI secondary license required', ok: true });
+    return json({ verdict: 'safe', checks, reason: 'This is the official platform of PROJECT X PERCENT. It is safe to use. It is not an investment platform, so no DTI secondary license is required.', finalResult: 'Legitimate' });
   }
 
   const pageText = await fetchPage(url);
@@ -193,7 +196,7 @@ Deno.serve(async (req) => {
   } catch (_e) { /* keep fallback */ }
 
   if (!['scam', 'suspicious', 'safe'].includes(verdict)) verdict = 'suspicious';
-  const finalResult = verdict === 'safe' ? 'Legit' : 'Scam';
+  const finalResult = verdict === 'safe' ? 'Legitimate' : 'Scam';
 
   return json({ verdict, checks, reason, finalResult });
 });

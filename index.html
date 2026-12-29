@@ -2072,14 +2072,14 @@
           </div>
 
           <p class="text-sm text-slate-300">
-            I-paste ang link na gusto mong suriin. Suriin kung scam o legit.
+            Paste the link you want to check. Find out if it is a scam or legitimate.
           </p>
 
           <div class="space-y-2">
             <input id="scamUrlInput" type="url" placeholder="https://example.com" class="w-full px-3 py-2 rounded-lg bg-obsidian-950/60 border border-white/10 text-white text-sm focus:outline-none focus:border-rose-300/60" />
             <button id="scamCheckBtn" type="button" onclick="runScamCheck()" class="btn-champagne w-full py-2 text-sm font-semibold flex items-center justify-center gap-2">
               <span id="scamBtnSpinner" class="hidden w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-              <span id="scamBtnText">Suriin ang Link</span>
+              <span id="scamBtnText">Check Link</span>
             </button>
           </div>
 
@@ -2094,7 +2094,7 @@
           </div>
 
           <div id="scamEmpty" class="text-center text-slate-400 text-xs py-2">
-            Walang resulta pa. Mag-paste ng link at pindutin ang "Suriin".
+            No result yet. Paste a link and press "Check Link".
           </div>
         </div>
       </div>
@@ -4366,12 +4366,12 @@
       const finalEl = document.getElementById('scamFinal');
       if (!input) return;
       const url = String(input.value || '').trim();
-      if (!url) { showToast('I-paste muna ang link.'); return; }
-      if (!SUPABASE_SCAM_CHECK_URL) { showToast('Scam detector hindi available ngayon.'); return; }
+      if (!url) { showToast('Paste a link first.'); return; }
+      if (!SUPABASE_SCAM_CHECK_URL) { showToast('Scam detector is not available right now.'); return; }
       scamCheckBusy = true;
       if (btn) btn.disabled = true;
       if (btnSpinner) btnSpinner.classList.remove('hidden');
-      if (btnText) btnText.textContent = 'Sinusuri...';
+      if (btnText) btnText.textContent = 'Checking...';
       if (result) result.classList.add('hidden');
       if (empty) empty.classList.add('hidden');
       if (loading) loading.classList.remove('hidden');
@@ -4384,7 +4384,7 @@
         const data = await res.json().catch(() => null);
         if (!res.ok || !data) {
           const err = (data && data.error) ? data.error : 'error';
-          showToast('Hindi masuri ang link: ' + err);
+          showToast('Could not check the link: ' + err);
           if (empty) empty.classList.remove('hidden');
           return;
         }
@@ -4416,7 +4416,7 @@
         }
         if (result) result.classList.remove('hidden');
       } catch (_e) {
-        showToast('Network error. Subukan ulit.');
+        showToast('Network error. Try again.');
         if (empty) empty.classList.remove('hidden');
       } finally {
         scamCheckBusy = false;
