@@ -1640,24 +1640,6 @@
         </div>
       </section>
 
-      <!-- Withdrawal History -->
-      <section id="withdrawalHistoryCard" class="lux-card p-3.5 space-y-2">
-        <div class="flex items-center justify-between gap-2">
-          <div>
-            <div class="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Withdrawals</div>
-            <h2 class="font-editorial text-lg font-bold text-white leading-tight">History</h2>
-          </div>
-          <button type="button" onclick="loadMyWithdrawals()" class="btn-obsidian px-3 py-1.5 text-[11px]">
-            Refresh
-          </button>
-        </div>
-        <div id="withdrawalHistoryList" class="space-y-1.5 text-[11px] max-h-80 overflow-y-auto pr-1">
-          <p class="text-slate-500">Loading...</p>
-        </div>
-        <button type="button" id="withdrawalToggleBtn" onclick="toggleWithdrawalHistory()" class="hidden w-full btn-obsidian py-1.5 text-[11px]">
-          Show all
-        </button>
-      </section>
 
       <!-- Single 2x2 Navigation Grid -->
       <nav id="primaryNav" aria-label="Primary Sections" class="grid grid-cols-2 gap-2.5">
@@ -1697,6 +1679,25 @@
           <script data-cfasync="false" src="https://bauval.org/22/e024216a55e2777fc7544d176c8b922b"></script>
         </div>
       </div>
+
+      <!-- Withdrawal History -->
+      <section id="withdrawalHistoryCard" class="lux-card p-3.5 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <div class="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Withdrawals</div>
+            <h2 class="font-editorial text-lg font-bold text-white leading-tight">History</h2>
+          </div>
+          <button type="button" onclick="loadMyWithdrawals()" class="btn-obsidian px-3 py-1.5 text-[11px]">
+            Refresh
+          </button>
+        </div>
+        <div id="withdrawalHistoryList" class="space-y-1.5 text-[11px] max-h-40 overflow-y-auto pr-1">
+          <p class="text-slate-500">Loading...</p>
+        </div>
+        <button type="button" id="withdrawalToggleBtn" onclick="toggleWithdrawalHistory()" class="hidden w-full btn-obsidian py-1.5 text-[11px]">
+          Show all
+        </button>
+      </section>
 
       <!-- ==================== VIEW 1: SHOP ("No Products Yet" Concept Showcase) ==================== -->
       <section id="view-shop" class="space-y-3">
@@ -7515,7 +7516,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=56').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=57').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
