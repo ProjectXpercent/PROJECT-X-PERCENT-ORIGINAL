@@ -1653,12 +1653,12 @@
           <span class="font-editorial text-lg font-bold text-white leading-tight">Play Games</span>
         </button>
 
-        <button id="nav-task" type="button" onclick="selectView('task')" class="nav-tile">
+        <button id="nav-task" type="button" onclick="openTaskModal()" class="nav-tile">
           <span id="navTaskHint" class="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Earn</span>
           <span class="font-editorial text-lg font-bold text-white leading-tight">Task</span>
         </button>
 
-        <button id="nav-referrals" type="button" onclick="selectView('referrals')" class="nav-tile">
+        <button id="nav-referrals" type="button" onclick="openReferralsModal()" class="nav-tile">
           <span class="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Network</span>
           <span class="font-editorial text-lg font-bold text-white leading-tight">Referrals</span>
         </button>
@@ -2034,33 +2034,23 @@
         </div>
       </section>
 
-      <!-- ==================== VIEW 3: TASK ==================== -->
-      <section id="view-task" class="hidden space-y-3">
-        <div class="lux-card p-4 space-y-3">
-          <div class="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
-            <div>
-              <span class="text-[10px] font-semibold uppercase tracking-[0.2em] text-champagne-300">
-                Earn
-              </span>
-              <h2 class="font-editorial text-2xl font-bold text-white leading-tight">
-                Task Center
-              </h2>
-            </div>
-            <span id="taskBadge" class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/10 text-slate-300">
-              Open
-            </span>
+      <!-- ==================== TASK MODAL ==================== -->
+      <div id="taskModal" class="hidden fixed inset-0 z-50 flex items-center justify-center px-4">
+        <div class="absolute inset-0 bg-black/70" onclick="closeTaskModal()"></div>
+        <div class="relative w-full max-w-md lux-card p-4 space-y-3 border border-champagne-300/30">
+          <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
+            <h2 class="font-editorial text-xl font-bold text-white">Task Center</h2>
+            <button type="button" onclick="closeTaskModal()" class="text-slate-400 hover:text-white text-lg leading-none">&times;</button>
           </div>
-
           <p class="text-sm text-slate-300">
             Complete tasks here to earn extra balance. New tasks will be added to this list.
           </p>
-
           <div id="taskList" class="space-y-2"></div>
           <div id="taskEmpty" class="text-center text-slate-400 text-sm py-4">
             No tasks available yet.
           </div>
         </div>
-      </section>
+      </div>
 
       <!-- ==================== SCAM DETECTOR MODAL ==================== -->
       <div id="scamModal" class="hidden fixed inset-0 z-50 flex items-center justify-center px-4">
@@ -2099,9 +2089,10 @@
         </div>
       </div>
 
-      <!-- ==================== VIEW 4: REFERRALS ==================== -->
-      <section id="view-referrals" class="hidden space-y-3">
-        <div class="lux-card p-4 space-y-3">
+      <!-- ==================== REFERRALS MODAL ==================== -->
+      <div id="referralsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center px-4">
+        <div class="absolute inset-0 bg-black/70" onclick="closeReferralsModal()"></div>
+        <div class="relative w-full max-w-md lux-card p-4 space-y-3 border border-champagne-300/30 max-h-[80vh] overflow-y-auto">
           <div>
             <span class="text-[10px] font-semibold uppercase tracking-[0.2em] text-champagne-300">
               Invite Code
@@ -2137,7 +2128,7 @@
             <div class="py-3 text-slate-400">Loading your referrals...</div>
           </div>
         </div>
-      </section>
+      </div>
 
       <footer class="pb-4 text-center text-[10px] text-slate-500 leading-relaxed">
         <a href="/privacy-policy.html" class="text-champagne-300 underline hover:text-champagne-200">Privacy Policy</a>
@@ -4234,6 +4225,7 @@
       if (tabName === 'game') appState.activeGame = 'menu';
       saveAppState();
       renderAll();
+      try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
       if (tabName === 'referrals') loadReferrals();
       if (tabName === 'game') {
         loadLeaderboard();
@@ -4350,7 +4342,33 @@
       const modal = document.getElementById('scamModal');
       if (modal) modal.classList.add('hidden');
     }
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeScamDetector(); });
+
+    function openTaskModal() {
+      const modal = document.getElementById('taskModal');
+      if (modal) modal.classList.remove('hidden');
+    }
+    function closeTaskModal() {
+      const modal = document.getElementById('taskModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function openReferralsModal() {
+      const modal = document.getElementById('referralsModal');
+      if (modal) modal.classList.remove('hidden');
+      try { loadReferrals(); } catch (e) {}
+    }
+    function closeReferralsModal() {
+      const modal = document.getElementById('referralsModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeScamDetector();
+        closeTaskModal();
+        closeReferralsModal();
+      }
+    });
 
     async function runScamCheck() {
       if (scamCheckBusy) return;
@@ -5103,7 +5121,7 @@
           : 'btn-obsidian px-2.5 py-2 text-[11px] text-slate-400 shrink-0';
       }
 
-      ['shop', 'game', 'task', 'referrals'].forEach((t) => {
+      ['shop', 'game'].forEach((t) => {
         document.getElementById(`view-${t}`).classList.toggle('hidden', appState.activeTab !== t);
         document.getElementById(`nav-${t}`).classList.toggle('active', appState.activeTab === t);
       });
