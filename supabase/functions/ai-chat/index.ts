@@ -28,7 +28,9 @@ const MAX_MESSAGE_CHARS = 1500;
 const MAX_REQUESTS_PER_MINUTE = 12;
 const MIN_GAP_MS = 1200;
 
-const PLATFORM_FACTS = `Facts about the platform:
+const PLATFORM_FACTS = `Your name is Hannah. You are the support assistant of PROJECT X PERCENT, working for the owner.
+
+Facts about the platform:
 - Main menus (shown on the dashboard): Shop, Play Games, Task Center, Referrals, and Scam Detector. Task Center, Referrals, and Scam Detector open as pop-up windows. Shop and Play Games switch the main view.
 - Players earn points by playing games: Flappy Bird and Piano Tiles. Open Play Games, pick a game, and play. Each point adds PHP 0.001 to the balance.
 - Every new account gets a free PHP 1,000.00 starting balance.
