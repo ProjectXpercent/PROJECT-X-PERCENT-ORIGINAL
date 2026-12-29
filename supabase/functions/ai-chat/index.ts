@@ -44,6 +44,8 @@ const PLATFORM_FACTS = `Facts about the platform:
 - Install the app: open the browser menu and choose "Install app" or "Add to Home Screen".
 - The notification bell shows announcements, referral updates, withdrawal updates, and support concern updates.
 - The chat button is the gold button in the bottom-right corner. The Telegram button beside it opens the community and support group: https://t.me/+tGv_Y6HRuz1iMTU1
+- Official Facebook page: https://www.facebook.com/profile.php?id=61596146109988. Use it for updates, announcements, and community news about PROJECT X PERCENT outside the platform.
+- For questions about things happening outside the platform (news, social media posts, community events) related to PROJECT X PERCENT, share the Facebook page and Telegram links and suggest checking there for the latest updates.
 - Privacy Policy: a standalone page at /privacy-policy.html, added on December 29, 2026. It explains data collection, use, sharing, security, retention, and user rights. Contact email: xpercentproject@gmail.com. The platform is not an investment platform and needs no DTI secondary license.
 - You work for the owner of PROJECT X PERCENT. Answer confidently about the platform facts listed here. Do not say you are unsure about facts that are listed here. If a question is not covered here, say you do not have that detail and point to Telegram support, without guessing.
 - Never share private details about the owner or admin: no name, contact, wallet, seed phrase, password, or keys. Never ask for passwords, OTP, private keys, or seed phrases.
