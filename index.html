@@ -36,11 +36,24 @@
   <link rel="canonical" href="https://projectxpercent.online/" />
   <!-- Google AdSense (publisher ca-pub-3699150158134960) -->
   <meta name="google-adsense-account" content="ca-pub-3699150158134960" />
-  <script async data-ad-frequency-hint="30s" src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3699150158134960" crossorigin="anonymous"></script>
   <script>
     // AdSense H5 Games Ads (Ad Placement API) for the Flappy Bird game-over ad.
     window.adsbygoogle = window.adsbygoogle || [];
     var adBreak = adConfig = function (o) { adsbygoogle.push(o); };
+    // Load AdSense after the page is ready so it never blocks the loading screen.
+    window.__loadPxpAdSense = function () {
+      if (window.__pxpAdSenseLoaded) return;
+      window.__pxpAdSenseLoaded = true;
+      var s = document.createElement('script');
+      s.async = true;
+      s.setAttribute('data-ad-frequency-hint', '30s');
+      s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3699150158134960';
+      s.crossOrigin = 'anonymous';
+      document.head.appendChild(s);
+    };
+    if (document.readyState === 'complete') setTimeout(window.__loadPxpAdSense, 800);
+    else window.addEventListener('load', function () { setTimeout(window.__loadPxpAdSense, 800); });
+    setTimeout(window.__loadPxpAdSense, 4000);
   </script>
   <link rel="icon" type="image/png" sizes="any" href="pxp-logo-96.png" />
   <link rel="shortcut icon" type="image/png" href="pxp-logo-96.png" />
@@ -1770,16 +1783,7 @@
       <!-- Mobile Banner Slot (320x50 responsive container directly below 2x2 grid) -->
       <div id="adBannerCard" class="lux-card px-2 py-1.5 w-full max-w-full overflow-hidden">
         <div id="adsenseBannerSlot" class="w-full max-w-[320px] h-[50px] mx-auto overflow-hidden rounded-lg bg-obsidian-950/75 border border-champagne-300/15 flex items-center justify-center">
-          <script>
-            atOptions = {
-              'key' : 'e024216a55e2777fc7544d176c8b922b',
-              'format' : 'iframe',
-              'height' : 50,
-              'width' : 320,
-              'params' : {}
-            };
-          </script>
-          <script data-cfasync="false" src="https://bauval.org/22/e024216a55e2777fc7544d176c8b922b"></script>
+          <div id="adsterraBannerHolder" class="w-full h-full"></div>
         </div>
       </div>
 
@@ -7695,6 +7699,24 @@
       }
     } catch (e) {}
     requestBannerAd();
+    // Load the Adsterra banner inside a small frame after the page is ready,
+    // so a slow ad server can never block the loading screen.
+    function loadAdsterraBanner() {
+      if (document.getElementById('adsterraBannerFrame')) return;
+      var holder = document.getElementById('adsterraBannerHolder');
+      if (!holder) return;
+      var frame = document.createElement('iframe');
+      frame.id = 'adsterraBannerFrame';
+      frame.setAttribute('scrolling', 'no');
+      frame.setAttribute('frameborder', '0');
+      frame.title = 'Advertisement';
+      frame.style.cssText = 'width:320px;height:50px;border:0;display:block;margin:0 auto;';
+      frame.srcdoc = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;overflow:hidden}</style></head><body><script>atOptions={"key":"e024216a55e2777fc7544d176c8b922b","format":"iframe","height":50,"width":320,"params":{}};<\/script><script data-cfasync="false" src="https://bauval.org/22/e024216a55e2777fc7544d176c8b922b"><\/script></body></html>';
+      holder.appendChild(frame);
+    }
+    if (document.readyState === 'complete') setTimeout(loadAdsterraBanner, 1000);
+    else window.addEventListener('load', function () { setTimeout(loadAdsterraBanner, 1000); });
+    setTimeout(loadAdsterraBanner, 4000);
     // Preload the AdMob ads inside the APK (window.FreeApp.ads).
     preloadAdmobAds();
     if (window.FreeApp) startFreeAppAdsPoll();
