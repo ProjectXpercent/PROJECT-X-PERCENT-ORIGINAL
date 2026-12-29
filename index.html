@@ -16,10 +16,15 @@
       inset: 0;
       z-index: 70;
       background: #0B0D10 url('./welcome-splash.jpg') center center / cover no-repeat;
+      animation: pxpSplashFailsafe 0.01s linear 6.5s forwards;
     }
-    #splashScreen.hidden { display: none; }
+    @keyframes pxpSplashFailsafe {
+      to { opacity: 0; visibility: hidden; pointer-events: none; }
+    }
+    #splashScreen.hidden { display: none !important; }
     #splashProgress { min-width: 6px; transition: width 120ms linear; }
     .hidden { display: none !important; }
+    .pxp-splashing .float-actions, .pxp-splashing .chat-panel { display: none !important; }
   </style>
   <link rel="stylesheet" href="./tailwind.css" />
   <meta name="description" content="PROJECT X PERCENT — Fragrance Beyond Limits. Earn points, grow your balance, and enjoy the luxury experience." />
@@ -1430,6 +1435,7 @@
       var maxTime = 7000;
       var now = function () { return (window.performance && performance.now) ? performance.now() : Date.now(); };
       var start = now();
+      document.documentElement.classList.add('pxp-splashing');
       window.__splashDone = false;
       var imagesReady = false;
       var srcs = ['./welcome-splash.jpg', './pxp-logo-96.png', './perfume-bg.jpg', './piano-tiles.jpeg', './flappy-bird.jpeg'];
@@ -1465,11 +1471,14 @@
         paint(100);
         setTimeout(function () {
           splash.classList.add('hidden');
+          document.documentElement.classList.remove('pxp-splashing');
           window.__splashDone = true;
           var u = window.__pendingTelegramInviteUser;
           if (u) { window.__pendingTelegramInviteUser = null; try { if (typeof maybeShowTelegramInvite === 'function') maybeShowTelegramInvite(u); } catch (e) {} }
           try { if (typeof renderAll === 'function') renderAll(); } catch (e) {}
           if (typeof window.__pxpAfterSplash === 'function') { try { window.__pxpAfterSplash(); } catch (e) {} }
+          // Remove the splash node so it can never show again.
+          setTimeout(function () { try { if (splash && splash.parentNode) splash.parentNode.removeChild(splash); } catch (e) {} }, 1500);
         }, 400);
       }
       var poll = setInterval(function () {
@@ -1481,6 +1490,15 @@
       }, 100);
       // Final safety: always hide the splash even if the timer above stops.
       setTimeout(function () { clearInterval(poll); hideSplash(); }, maxTime + 1000);
+      // If login or dashboard is still hidden 4 seconds after the splash (slow sign-in check), show the login page anyway.
+      setTimeout(function () {
+        var lp = document.getElementById('loginPage');
+        var dp = document.getElementById('dashboardPage');
+        if (!lp || !dp) return;
+        if (lp.classList.contains('hidden') && dp.classList.contains('hidden')) {
+          lp.classList.remove('hidden');
+        }
+      }, 11000);
       // If the app still has not started (slow or blocked files), show a clear message with a Reload button.
       setTimeout(function () {
         if (!window.__pxpBootDone && typeof window.__pxpShowBootError === 'function') {
