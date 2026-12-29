@@ -4972,6 +4972,10 @@
         document.getElementById(`nav-${t}`).classList.toggle('active', appState.activeTab === t);
       });
 
+      // Keep the withdrawal history card from pushing the game picker below the fold.
+      const withdrawalCard = document.getElementById('withdrawalHistoryCard');
+      if (withdrawalCard) withdrawalCard.classList.toggle('hidden', appState.activeTab === 'game');
+
       const isPiano = appState.activeGame === 'piano';
       const isFlappy = appState.activeGame === 'flappy';
       document.getElementById('switchFlappyBtn').className = isPiano ? 'btn-obsidian py-2 px-3 text-xs' : 'btn-champagne py-2 px-3 text-xs';
@@ -7516,7 +7520,7 @@
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=57').catch(() => {});
+        navigator.serviceWorker.register('/sw.js?v=58').catch(() => {});
       });
     }
     // PWA: capture install prompt for the header button
