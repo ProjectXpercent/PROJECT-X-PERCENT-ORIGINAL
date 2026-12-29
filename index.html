@@ -1411,12 +1411,6 @@
       </div>
     </section>
 
-    <!-- ==================== SESSION LOADING (shown while Firebase restores the login) ==================== -->
-    <section id="sessionLoading" class="pt-24 text-center">
-      <p class="text-[10px] font-semibold uppercase tracking-[0.24em] text-champagne-300">PROJECT X PERCENT</p>
-      <p class="mt-2 text-sm text-slate-400">Checking your session...</p>
-    </section>
-
     <!-- ==================== LOGIN & REGISTER PAGE (#loginPage) ==================== -->
     <section id="loginPage" class="hidden pt-4">
       <div class="lux-card p-5 text-center space-y-4">
@@ -2423,8 +2417,6 @@
         setTimeout(() => {
           splash.classList.add('hidden');
           window.__splashDone = true;
-          const sl = document.getElementById('sessionLoading');
-          if (sl) sl.classList.remove('hidden');
           const u = window.__pendingTelegramInviteUser;
           if (u) { window.__pendingTelegramInviteUser = null; try { maybeShowTelegramInvite(u); } catch (e) {} }
           try { renderAll(); } catch (e) {}
