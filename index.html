@@ -2452,6 +2452,69 @@
     // This account opens the admin panel instead of the player dashboard.
     const ADMIN_EMAIL = 'apostolicjoemerlucero22@gmail.com';
     firebase.initializeApp(firebaseConfig);
+
+    // The app's WebView can lose its own storage when the app closes, which
+    // signs the player out. Keep a copy of the Firebase session in the
+    // phone's app store and in localStorage, then put it back before Firebase
+    // starts so the app opens still signed in.
+    const AUTH_BACKUP_KEY = 'pxp_auth_backup_v1';
+
+    function readAuthBackup() {
+      let raw = null;
+      try {
+        if (window.FreeApp && window.FreeApp.store && typeof window.FreeApp.store.get === 'function') {
+          raw = window.FreeApp.store.get(AUTH_BACKUP_KEY);
+        }
+      } catch (error) {}
+      if (!raw) {
+        try { raw = localStorage.getItem(AUTH_BACKUP_KEY); } catch (error) {}
+      }
+      if (!raw) return null;
+      try {
+        const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (!data || !data.key || !data.user) return null;
+        if (String(data.key).indexOf('firebase:authUser:') !== 0) return null;
+        return data;
+      } catch (error) {
+        return null;
+      }
+    }
+
+    function saveAuthBackup(user) {
+      if (!user || typeof user.toJSON !== 'function') return;
+      try {
+        const raw = JSON.stringify({
+          key: 'firebase:authUser:' + firebaseConfig.apiKey + ':[DEFAULT]',
+          user: user.toJSON()
+        });
+        try { localStorage.setItem(AUTH_BACKUP_KEY, raw); } catch (error) {}
+        try {
+          if (window.FreeApp && window.FreeApp.store && typeof window.FreeApp.store.set === 'function') {
+            window.FreeApp.store.set(AUTH_BACKUP_KEY, raw);
+          }
+        } catch (error) {}
+      } catch (error) {}
+    }
+
+    function clearAuthBackup() {
+      try { localStorage.removeItem(AUTH_BACKUP_KEY); } catch (error) {}
+      try {
+        if (window.FreeApp && window.FreeApp.store && typeof window.FreeApp.store.set === 'function') {
+          window.FreeApp.store.set(AUTH_BACKUP_KEY, '');
+        }
+      } catch (error) {}
+    }
+
+    (function restoreAuthBackup() {
+      try {
+        const backup = readAuthBackup();
+        if (!backup) return;
+        if (!localStorage.getItem(backup.key)) {
+          localStorage.setItem(backup.key, JSON.stringify(backup.user));
+        }
+      } catch (error) {}
+    })();
+
     const firebaseAuth = firebase.auth();
     const firestore = firebase.firestore();
     // Keep the login saved on this device so a refresh stays inside the dashboard.
@@ -4281,6 +4344,7 @@
       pianoPrevTime = null;
       try {
         await firebaseAuth.signOut();
+        clearAuthBackup();
         // Clears Android's saved Google choice, so the next sign-in shows the
         // account picker again instead of reusing the last account.
         if (hasNativeGoogleBridge() && typeof window.WebToApkAuth.signOutGoogle === 'function') {
@@ -7772,6 +7836,7 @@
     firebaseAuth.onAuthStateChanged(async user => {
       authReady = true;
       activeFirebaseUser = user;
+      if (user) saveAuthBackup(user);
       if (!user) {
         clearTimeout(profileSyncTimer);
         clearCachedBalance();
