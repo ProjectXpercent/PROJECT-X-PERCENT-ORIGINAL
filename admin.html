@@ -274,6 +274,8 @@
         <div class="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Hot Wallet (SOL)</div>
         <div id="statHotWalletBalance" class="font-editorial text-3xl font-bold text-champagne-300 mt-1">—</div>
         <div id="statHotWalletSub" class="text-[11px] text-slate-400 mt-0.5 truncate">Loading...</div>
+        <div id="statHotWalletFull" class="hidden mt-2 rounded-lg bg-white/5 p-2 text-[10px] text-slate-200 break-all font-mono select-all"></div>
+        <button id="copyHotWalletBtn" type="button" onclick="copyHotWalletAddress()" class="hidden btn-obsidian mt-2 px-2.5 py-1 text-[10px]">Copy address</button>
       </div>
     </section>
 
@@ -555,6 +557,22 @@
       showToast._timer = setTimeout(() => {
         banner.classList.add('hidden');
       }, 2400);
+    }
+
+    function copyHotWalletAddress() {
+      const address = hotWallet && hotWallet.address;
+      if (!address) return;
+      const done = () => showToast('Hot wallet address copied.');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(address).then(done).catch(() => showToast('Copy failed. Select the address and copy it.'));
+      } else {
+        const area = document.createElement('textarea');
+        area.value = address;
+        document.body.appendChild(area);
+        area.select();
+        try { document.execCommand('copy'); done(); } catch (e) { showToast('Copy failed. Select the address and copy it.'); }
+        area.remove();
+      }
     }
 
     function escapeHtml(value) {
@@ -1258,12 +1276,21 @@
       // Hot wallet balance
       const hwEl = document.getElementById('statHotWalletBalance');
       const hwSub = document.getElementById('statHotWalletSub');
+      const hwFull = document.getElementById('statHotWalletFull');
+      const hwCopy = document.getElementById('copyHotWalletBtn');
       if (hotWallet && hotWallet.address) {
         hwEl.textContent = `${Number(hotWallet.balanceSol || 0).toFixed(6)} SOL`;
         hwSub.textContent = `${hotWallet.network || ''} • ${hotWallet.address.slice(0, 6)}…${hotWallet.address.slice(-4)}`;
+        if (hwFull) {
+          hwFull.textContent = `${hotWallet.network || ''} • ${hotWallet.address}`;
+          hwFull.classList.remove('hidden');
+        }
+        if (hwCopy) hwCopy.classList.remove('hidden');
       } else {
         hwEl.textContent = '—';
         hwSub.textContent = 'Not configured';
+        if (hwFull) hwFull.classList.add('hidden');
+        if (hwCopy) hwCopy.classList.add('hidden');
       }
 
       document.getElementById('statPlatformUsers').textContent = String(users.length);
