@@ -16,8 +16,16 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-// Keep this in sync with REWARD_PHP_PER_POINT in index.html.
+// Keep these in sync with REWARD_PHP_PER_POINT and FLAPPY_REWARD_PHP_PER_PIPE in index.html.
 const REWARD_PHP_PER_POINT = 0.001;
+const FLAPPY_REWARD_PHP_PER_PIPE = 0.005;
+const REWARD_PHP_PER_POINT_BY_GAME: Record<string, number> = {
+  flappy: FLAPPY_REWARD_PHP_PER_PIPE,
+  piano: REWARD_PHP_PER_POINT,
+};
+function rewardRateForGame(game: string) {
+  return REWARD_PHP_PER_POINT_BY_GAME[game] ?? REWARD_PHP_PER_POINT;
+}
 // A single round can never pay out more points than this.
 const MAX_SCORE_PER_CALL = 5000;
 const ALLOWED_GAMES = new Set(['flappy', 'piano']);
@@ -399,7 +407,7 @@ Deno.serve(async (req) => {
     if (points <= 0) return json({ error: 'invalid_score' }, 400);
 
     const countedPoints = Math.min(points, MAX_SCORE_PER_CALL);
-    const amount = countedPoints * REWARD_PHP_PER_POINT;
+    const amount = countedPoints * rewardRateForGame(body.game);
     const rewardId = typeof body.rewardId === 'string' ? body.rewardId.trim() : '';
 
     let balancePhp = 0;
