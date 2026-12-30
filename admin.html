@@ -273,7 +273,8 @@
       <div class="lux-card p-4">
         <div class="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Hot Wallet (SOL)</div>
         <div id="statHotWalletBalance" class="font-editorial text-3xl font-bold text-champagne-300 mt-1">—</div>
-        <div id="statHotWalletSub" class="text-[11px] text-slate-400 mt-0.5 truncate">Loading...</div>
+        <div id="statHotWalletSub" class="text-[11px] text-slate-400 mt-0.5" style="overflow-wrap:anywhere;">Loading...</div>
+        <div id="statHotWalletPhp" class="text-[11px] text-emerald-400 font-semibold mt-0.5"></div>
         <div id="statHotWalletFull" class="hidden mt-2 rounded-lg bg-white/5 p-2 text-[10px] text-slate-200 break-all font-mono select-all"></div>
         <button id="copyHotWalletBtn" type="button" onclick="copyHotWalletAddress()" class="hidden btn-obsidian mt-2 px-2.5 py-1 text-[10px]">Copy address</button>
       </div>
@@ -543,6 +544,7 @@
     let supportTickets = [];
     let hotWallet = null;
     let hotWalletDeposits = [];
+    let solPhpRate = 0;
     let seenDepositSignatures = null;
     let unseenDepositSignatures = new Set();
     const DEPOSIT_SEEN_KEY = 'pxpAdminSeenDeposits';
@@ -580,6 +582,26 @@
     function formatSol(value) {
       const num = Number(value) || 0;
       return num.toLocaleString('en-US', { maximumFractionDigits: 9 });
+    }
+
+    // Peso value of a SOL amount, using the live SOL/PHP rate from the server.
+    function solToPhp(solAmount) {
+      const rate = Number(solPhpRate) || 0;
+      const sol = Number(solAmount) || 0;
+      if (rate <= 0) return null;
+      return sol * rate;
+    }
+
+    function solPhpText(solAmount) {
+      const php = solToPhp(solAmount);
+      return php === null ? '' : ` (≈ ${formatPhp(php)})`;
+    }
+
+    function solFeeText(solAmount, phpAmount) {
+      const sol = Number(solAmount) || 0;
+      if (sol <= 0) return '';
+      const php = Number(phpAmount);
+      return `${formatSol(sol)} SOL${Number.isFinite(php) && php > 0 ? ` (≈ ${formatPhp(php)})` : ''}`;
     }
 
     function shortAddress(value) {
@@ -627,7 +649,7 @@
       const newest = fresh[0];
       const fromText = newest.from ? ` from ${shortAddress(newest.from)}` : '';
       const more = fresh.length > 1 ? ` (+${fresh.length - 1} more)` : '';
-      showToast(`New deposit received: +${formatSol(newest.amountSol)} SOL${fromText}${more}`, 6000);
+      showToast(`New deposit received: +${formatSol(newest.amountSol)} SOL${solPhpText(newest.amountSol)}${fromText}${more}`, 6000);
       const bell = document.getElementById('notifBellBtn');
       if (bell) {
         bell.classList.remove('animate-bounce');
@@ -658,7 +680,7 @@
         return `
           <div id="deposit-${escapeHtml(sig)}" class="p-3 rounded-xl bg-obsidian-950/90 border ${isNew ? 'border-emerald-400/60' : 'border-white/10'} space-y-1.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="font-bold text-emerald-400">+${escapeHtml(formatSol(item.amountSol))} SOL</span>
+              <span class="font-bold text-emerald-400">+${escapeHtml(formatSol(item.amountSol))} SOL<span class="text-[10px] font-semibold text-emerald-300/80">${escapeHtml(solPhpText(item.amountSol))}</span></span>
               <span class="text-[10px] text-slate-500">${escapeHtml(item.time ? formatDate(item.time) : '—')}</span>
             </div>
             <div class="text-[11px] text-slate-300" style="overflow-wrap:anywhere;"><span class="text-slate-500">From:</span> ${escapeHtml(item.from || 'unknown wallet')}</div>
@@ -835,6 +857,7 @@
         supportTickets = Array.isArray(data.tickets) ? data.tickets : [];
         hotWallet = data.hotWallet || null;
         hotWalletDeposits = Array.isArray(data.deposits) ? data.deposits : [];
+        solPhpRate = Number(data.solPhpRate) || 0;
         handleDepositAlerts();
 
         // Alert on new open support concerns without a page reload.
@@ -1148,6 +1171,8 @@
               ${getStatusBadge(item.status)}
             </div>
             <div class="text-slate-400" style="overflow-wrap:anywhere;">${escapeHtml(item.payment_method)} • ${escapeHtml(item.account_number)}</div>
+            ${item.amount_sol ? `<div class="text-[11px] text-champagne-300">≈ ${Number(item.amount_sol).toFixed(6)} SOL</div>` : ''}
+            ${item.fee_sol ? `<div class="text-[11px] text-slate-400">Network fee: ${escapeHtml(solFeeText(item.fee_sol, item.fee_php))}</div>` : ''}
             <div class="text-slate-500">${escapeHtml(formatDate(item.created_at))}</div>
           </div>
         `).join('')
@@ -1222,7 +1247,7 @@
           class="w-full text-left p-2.5 rounded-xl border bg-emerald-500/10 border-emerald-400/45"
         >
           <div class="flex items-start justify-between gap-2">
-            <span class="font-bold text-emerald-400">Deposit +${escapeHtml(formatSol(item.amountSol))} SOL</span>
+            <span class="font-bold text-emerald-400">Deposit +${escapeHtml(formatSol(item.amountSol))} SOL<span class="text-[10px] font-semibold text-emerald-300/80">${escapeHtml(solPhpText(item.amountSol))}</span></span>
             <span class="text-[10px] text-slate-500 shrink-0">${escapeHtml(item.time ? timeAgo(item.time) : '')}</span>
           </div>
           <div class="text-[11px] text-slate-300" style="overflow-wrap:anywhere;">From: ${escapeHtml(item.from || 'unknown wallet')}</div>
@@ -1422,8 +1447,17 @@
       const hwFull = document.getElementById('statHotWalletFull');
       const hwCopy = document.getElementById('copyHotWalletBtn');
       if (hotWallet && hotWallet.address) {
-        hwEl.textContent = `${Number(hotWallet.balanceSol || 0).toFixed(6)} SOL`;
-        hwSub.textContent = `${hotWallet.network || ''} • ${hotWallet.address.slice(0, 6)}…${hotWallet.address.slice(-4)}`;
+        const balanceSol = Number(hotWallet.balanceSol || 0);
+        const balancePhp = solToPhp(balanceSol);
+        hwEl.textContent = `${balanceSol.toFixed(6)} SOL`;
+        const phpLabel = balancePhp !== null ? `${formatPhp(balancePhp)} • ` : '';
+        hwSub.textContent = `${phpLabel}${hotWallet.network || ''} • ${hotWallet.address.slice(0, 6)}…${hotWallet.address.slice(-4)}`;
+        const hwPhp = document.getElementById('statHotWalletPhp');
+        if (hwPhp) {
+          hwPhp.textContent = solPhpRate > 0
+            ? `1 SOL = ${formatPhp(solPhpRate)}`
+            : 'Peso value not available now.';
+        }
         if (hwFull) {
           hwFull.textContent = `${hotWallet.network || ''} • ${hotWallet.address}`;
           hwFull.classList.remove('hidden');
@@ -1432,6 +1466,8 @@
       } else {
         hwEl.textContent = '—';
         hwSub.textContent = 'Not configured';
+        const hwPhp = document.getElementById('statHotWalletPhp');
+        if (hwPhp) hwPhp.textContent = '';
         if (hwFull) hwFull.classList.add('hidden');
         if (hwCopy) hwCopy.classList.add('hidden');
       }
@@ -1477,6 +1513,7 @@
             <div class="text-right shrink-0">
               <div class="font-editorial text-2xl font-bold text-emerald-400 leading-none">${escapeHtml(formatPhp(item.amount_php))}</div>
               ${item.amount_sol ? `<div class="text-[11px] font-semibold text-champagne-300 mt-1">≈ ${Number(item.amount_sol).toFixed(6)} SOL</div>` : ''}
+              ${item.fee_sol ? `<div class="text-[10px] text-slate-400 mt-1">Fee: ${escapeHtml(solFeeText(item.fee_sol, item.fee_php))}</div>` : ''}
               <div class="text-[10px] text-slate-500 mt-1">${escapeHtml(timeAgo(item.created_at))}</div>
             </div>
           </div>
@@ -1498,6 +1535,12 @@
               <div>
                 <span class="text-slate-400">Reviewed:</span>
                 <span class="text-slate-300 ml-1">${escapeHtml(formatDate(item.reviewed_at))}</span>
+              </div>
+            ` : ''}
+            ${item.fee_sol ? `
+              <div>
+                <span class="text-slate-400">Network fee:</span>
+                <span class="text-slate-300 ml-1">${escapeHtml(solFeeText(item.fee_sol, item.fee_php))}</span>
               </div>
             ` : ''}
           </div>

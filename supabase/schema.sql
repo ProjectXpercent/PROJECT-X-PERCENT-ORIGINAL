@@ -342,6 +342,8 @@ alter table public.withdrawals add column if not exists payout_error text;
 alter table public.withdrawals add column if not exists payout_network text;
 alter table public.withdrawals add column if not exists send_after timestamptz;
 alter table public.withdrawals add column if not exists manual_review boolean not null default false;
+alter table public.withdrawals add column if not exists fee_sol numeric(18, 8);
+alter table public.withdrawals add column if not exists fee_php numeric(14, 4);
 alter table public.withdrawals drop constraint if exists withdrawals_status_check;
 alter table public.withdrawals add constraint withdrawals_status_check
   check (status in ('Pending', 'Success', 'Rejected', 'pending', 'processing', 'completed', 'failed'));
@@ -658,10 +660,14 @@ revoke all on function public.lock_solana_payout(text, text, text, numeric, nume
 revoke all on function public.lock_solana_payout(text, text, text, numeric, numeric, numeric, numeric, numeric, text) from anon, authenticated;
 grant execute on function public.lock_solana_payout(text, text, text, numeric, numeric, numeric, numeric, numeric, text) to service_role;
 
--- Marks a `processing` row as paid and saves the transaction signature.
+-- Marks a `processing` row as paid and saves the transaction signature and the
+-- network fee in SOL and in pesos.
+drop function if exists public.complete_solana_payout(uuid, text);
 create or replace function public.complete_solana_payout(
   p_id uuid,
-  p_tx_signature text
+  p_tx_signature text,
+  p_fee_sol numeric default null,
+  p_fee_php numeric default null
 )
 returns void
 language plpgsql
@@ -677,6 +683,8 @@ begin
      set status = 'completed',
          tx_signature = trim(p_tx_signature),
          reference_number = trim(p_tx_signature),
+         fee_sol = p_fee_sol,
+         fee_php = p_fee_php,
          reviewed_at = now()
    where id = p_id
      and status = 'processing';
@@ -687,9 +695,9 @@ begin
 end;
 $$;
 
-revoke all on function public.complete_solana_payout(uuid, text) from public;
-revoke all on function public.complete_solana_payout(uuid, text) from anon, authenticated;
-grant execute on function public.complete_solana_payout(uuid, text) to service_role;
+revoke all on function public.complete_solana_payout(uuid, text, numeric, numeric) from public;
+revoke all on function public.complete_solana_payout(uuid, text, numeric, numeric) from anon, authenticated;
+grant execute on function public.complete_solana_payout(uuid, text, numeric, numeric) to service_role;
 
 -- Marks a `processing` row as failed and returns the PHP amount to the balance.
 -- Runs once per row: the row is locked and the status must be `processing`.

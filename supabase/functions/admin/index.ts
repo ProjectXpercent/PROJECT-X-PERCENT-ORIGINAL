@@ -101,6 +101,30 @@ function rpcForNetwork(network: string | null | undefined): { network: string; r
   return { network: net, rpcUrl: (!network && custom) ? custom : defaultUrl };
 }
 
+// SOL price in PHP. Uses the live rate from CoinGecko, then the fixed
+// SOL_PHP_RATE secret if the live rate cannot be read.
+async function getSolPhpRate(): Promise<number | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(
+      'https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=php',
+      { signal: controller.signal },
+    );
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = await res.json();
+      const rate = Number(data?.solana?.php);
+      if (Number.isFinite(rate) && rate > 0) return rate;
+    }
+  } catch (_error) {
+    // Falls through to the fixed secret.
+  }
+  const fixed = Number(Deno.env.get('SOL_PHP_RATE') || 0);
+  if (Number.isFinite(fixed) && fixed > 0) return fixed;
+  return null;
+}
+
 type HotDeposit = {
   signature: string;
   amountSol: number;
@@ -198,7 +222,7 @@ Deno.serve(async (req) => {
         .limit(1000),
       db
         .from('withdrawals')
-        .select('id, firebase_uid, user_id, email, amount_php, amount_sol, sol_php_rate, asset, payment_method, account_number, wallet_address, status, reference_number, admin_note, tx_signature, payout_network, payout_error, send_after, manual_review, created_at, reviewed_at')
+        .select('id, firebase_uid, user_id, email, amount_php, amount_sol, sol_php_rate, fee_sol, fee_php, asset, payment_method, account_number, wallet_address, status, reference_number, admin_note, tx_signature, payout_network, payout_error, send_after, manual_review, created_at, reviewed_at')
         .order('created_at', { ascending: false })
         .limit(500),
       db
@@ -219,23 +243,31 @@ Deno.serve(async (req) => {
     }
 
     // Hot wallet balance and deposits (Solana). Safe to fail: never block the overview.
-    let hotWallet: { address: string; balanceSol: number; network: string } | null = null;
+    let hotWallet: { address: string; balanceSol: number; network: string; balancePhp: number | null } | null = null;
     let deposits: HotDeposit[] = [];
+    let solPhpRate: number | null = null;
     try {
       const sender = loadHotWallet();
+      solPhpRate = await getSolPhpRate().catch(() => null);
       if (sender) {
         const { network, rpcUrl } = rpcForNetwork(null);
         const connection = new Connection(rpcUrl, 'confirmed');
         const balanceLamports = await connection.getBalance(sender.publicKey, 'confirmed');
+        const balanceSol = balanceLamports / LAMPORTS_PER_SOL;
         hotWallet = {
           address: sender.publicKey.toBase58(),
-          balanceSol: balanceLamports / LAMPORTS_PER_SOL,
+          balanceSol,
+          balancePhp: solPhpRate !== null ? Math.round(balanceSol * solPhpRate * 100) / 100 : null,
           network,
         };
         deposits = await getHotWalletDeposits(connection, sender.publicKey, 10);
       }
     } catch (error) {
       console.error('Hot wallet balance check failed:', error);
+    }
+    if (solPhpRate === null) {
+      // The rate can still be read when the RPC check failed.
+      solPhpRate = await getSolPhpRate().catch(() => null);
     }
 
     return json({
@@ -245,6 +277,7 @@ Deno.serve(async (req) => {
       tickets: ticketsRes.error ? [] : (ticketsRes.data ?? []),
       hotWallet,
       deposits,
+      solPhpRate,
       serverTime: new Date().toISOString(),
     });
   }

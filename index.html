@@ -4709,6 +4709,12 @@
         if ((row.status === 'Rejected' || row.status === 'failed') && row.admin_note) {
           notes.push(`Reason: ${escapeHtml(row.admin_note)}`);
         }
+        if (row.fee_sol && Number(row.fee_sol) > 0) {
+          const feeSol = Number(row.fee_sol);
+          const feePhp = Number(row.fee_php);
+          const feePhpText = Number.isFinite(feePhp) && feePhp > 0 ? ` (₱${feePhp.toFixed(2)})` : '';
+          notes.push(`Network fee: ${feeSol.toFixed(6)} SOL${feePhpText}`);
+        }
         if (row.tx_signature) {
           notes.push(`Tx: ${escapeHtml(row.tx_signature)}`);
         }
@@ -4721,7 +4727,7 @@
             </div>
             <div class="text-slate-400 truncate">${escapeHtml(row.payment_method)} • ${escapeHtml(row.account_number)}</div>
             ${when ? `<div class="text-slate-500">${escapeHtml(when)}</div>` : ''}
-            ${notes.map(note => `<div class="text-slate-400 truncate">${note}</div>`).join('')}
+            ${notes.map(note => `<div class="text-slate-400" style="overflow-wrap:anywhere;">${note}</div>`).join('')}
           </div>
         `;
       }).join('');

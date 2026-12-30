@@ -281,15 +281,37 @@ Deno.serve(async (req) => {
         if (hotBalance < lamports + 5000) throw new Error('hot_wallet_insufficient');
 
         const signature = await sendSol(sender, recipient, lamports, connection);
+
+        // Network fee of this transaction, in SOL and in pesos.
+        // Falls back to the base fee (5000 lamports) if the fee cannot be read.
+        let feeLamports = 5000;
+        try {
+          const txInfo = await connection.getTransaction(signature, {
+            maxSupportedTransactionVersion: 0,
+            commitment: 'confirmed',
+          });
+          const fetchedFee = Number(txInfo?.meta?.fee);
+          if (Number.isFinite(fetchedFee) && fetchedFee > 0) feeLamports = fetchedFee;
+        } catch (feeError) {
+          console.error('Could not read fee for', withdrawalId, signature, feeError);
+        }
+        const feeSol = Math.round((feeLamports / LAMPORTS_PER_SOL) * 1e9) / 1e9;
+        const rowRate = Number(row.sol_php_rate);
+        const feePhp = Number.isFinite(rowRate) && rowRate > 0
+          ? Math.round(feeSol * rowRate * 10000) / 10000
+          : null;
+
         const { error: completeError } = await db.rpc('complete_solana_payout', {
           p_id: withdrawalId,
           p_tx_signature: signature,
+          p_fee_sol: feeSol,
+          p_fee_php: feePhp,
         });
         if (completeError) {
           console.error('Solana payout sent but status update failed:', withdrawalId, signature, completeError.message);
-          results.push({ id: withdrawalId, status: 'completed', txSignature: signature, statusUpdateError: completeError.message });
+          results.push({ id: withdrawalId, status: 'completed', txSignature: signature, feeSol, feePhp, statusUpdateError: completeError.message });
         } else {
-          results.push({ id: withdrawalId, status: 'completed', txSignature: signature, network });
+          results.push({ id: withdrawalId, status: 'completed', txSignature: signature, network, feeSol, feePhp });
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
