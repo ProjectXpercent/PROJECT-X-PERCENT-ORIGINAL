@@ -552,6 +552,19 @@
     let loadedOnce = false;
     let autoRefreshTimer = null;
     let seenOpenTicketIds = null;
+    let adminSigningOut = false;
+    const AUTH_BACKUP_KEY = 'pxp_auth_backup_v1';
+
+    // index.html keeps a copy of the Firebase session and restores it on load.
+    // Clear that copy on sign-out, or the admin session comes straight back.
+    function clearAuthBackup() {
+      try { localStorage.removeItem(AUTH_BACKUP_KEY); } catch (error) {}
+      try {
+        if (window.FreeApp && window.FreeApp.store && typeof window.FreeApp.store.set === 'function') {
+          window.FreeApp.store.set(AUTH_BACKUP_KEY, '');
+        }
+      } catch (error) {}
+    }
 
     // Keeps the user list current, so a new sign-in shows up without a click.
     // Also picks up new support concerns every 15 seconds.
@@ -772,10 +785,24 @@
     }
 
     async function adminSignOut() {
+      if (adminSigningOut) return;
+      adminSigningOut = true;
+      if (autoRefreshTimer) {
+        clearInterval(autoRefreshTimer);
+        autoRefreshTimer = null;
+      }
       try {
         await firebaseAuth.signOut();
+      } catch (error) {
+        console.error('Admin sign-out failed:', error);
+      }
+      clearAuthBackup();
+      try {
+        Object.keys(localStorage)
+          .filter(key => key.indexOf('firebase:authUser:') === 0)
+          .forEach(key => localStorage.removeItem(key));
       } catch (error) {}
-      window.location.href = 'index.html';
+      window.location.replace('index.html');
     }
 
     async function checkAdminSession(user) {
@@ -1628,6 +1655,7 @@
 
     // Start: follow the same Firebase session as the users panel.
     firebaseAuth.onAuthStateChanged(user => {
+      if (adminSigningOut) return;
       checkAdminSession(user).catch(() => {
         showGate('Could not check your account. Reload the page.');
       });
