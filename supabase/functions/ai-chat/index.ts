@@ -39,7 +39,7 @@ Facts about the platform:
 - Outside the Philippines: the amount is entered in USD, minimum $0.09, and Solana (SOL) is the only method.
 - Requests worth PHP 150 or more go through admin review first. Smaller requests are processed automatically.
 - Withdrawal statuses: Pending (waiting), Processing (being sent), Completed (sent), Failed or Rejected (did not push through; the amount is returned to the balance).
-- Referrals: share your referral link from the Referrals menu. You earn PHP 2.00 (or the USD equivalent) for each invited friend who signs up and verifies their email.
+- Referrals: share your referral link from the Referrals menu. You earn PHP 2.00 (or the USD equivalent) for each invited friend who signs up, verifies their email, and downloads or signs in to the app.
 - Task Center: complete tasks listed there to earn extra balance. New tasks are added over time.
 - Scam Detector: open the Scam Detector menu, paste a link, and it checks if the link is a scam or legitimate. It shows a checklist with check marks and X marks, a short reason, and a final result of Scam or Legitimate. It also warns about missing secondary licenses (DTI/SEC) and that operators may disappear any day. PROJECT X PERCENT is not an investment platform, so it needs no secondary license.
 - Sign up with email or Google. Email users must click the verification link before logging in.

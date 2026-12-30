@@ -2279,7 +2279,7 @@
             </div>
             <input id="referralCodeInput" type="hidden" readonly />
             <p id="referralBonusNote" class="text-[10px] text-slate-400 leading-relaxed">
-              Earn ₱2.00 for every successful referral. A referral counts after your invited friend verifies their email.
+              Earn ₱2.00 for every successful referral. A referral counts after your invited friend verifies their email and downloads or signs in to the app.
             </p>
           </div>
 
@@ -2913,11 +2913,25 @@
             'Authorization': `Bearer ${token}`,
             'apikey': SUPABASE_ANON_KEY
           },
-          body: JSON.stringify({ action: 'register', referralCode: pendingRef || null })
+          body: JSON.stringify({
+            action: 'register',
+            referralCode: pendingRef || null,
+            platform: isPxpNativeApp() ? 'app' : 'web'
+          })
         });
         if (response.ok && pendingRef) clearPendingReferralCode();
       } catch (error) {}
     }
+
+    // Tells the server that the player tapped the APK download. A referral is
+    // paid only after this or an app sign-in, and after email verification.
+    function markAppDownload() {
+      if (!supabaseBalanceReady() || !activeFirebaseUser) return;
+      supabaseBalanceRequest('app_download').catch(() => {});
+    }
+
+    const appDownloadBtn = document.getElementById('appDownloadBtn');
+    if (appDownloadBtn) appDownloadBtn.addEventListener('click', markAppDownload);
 
     // Last known balance, kept per account so a reload never flashes ₱0.
     const BALANCE_CACHE_KEY = 'px_balance_cache_v1';
@@ -3351,8 +3365,8 @@
       },
       {
         match: /\b(referral|refer|refrel|invite|invitation|imbita|imbitasyon)\b/i,
-        tl: 'Buksan ang Referrals tab at ibahagi ang referral link mo. Makakakuha ka ng ₱2.00 (o katumbas na USD) kapag nag-sign up at nag-verify ng email ang inimbitahan mo.',
-        en: 'Open the Referrals tab and share your referral link. You earn ₱2.00 (or its USD equivalent) when your invitee signs up and verifies their email.'
+        tl: 'Buksan ang Referrals tab at ibahagi ang referral link mo. Makakakuha ka ng ₱2.00 (o katumbas na USD) kapag nag-sign up, nag-verify ng email, at nag-download o nag-sign in sa app ang inimbitahan mo.',
+        en: 'Open the Referrals tab and share your referral link. You earn ₱2.00 (or its USD equivalent) when your invitee signs up, verifies their email, and downloads or signs in to the app.'
       },
       {
         match: /\b(install|pwa|home screen|android|iphone|ios|download|apk)\b/i,
@@ -4767,11 +4781,11 @@
 
       const note = document.getElementById('referralBonusNote');
       if (note) {
-        note.textContent = `Earn ${referralBonusText(REFERRAL_BONUS_PHP)} for every successful referral. A referral counts after your invited friend verifies their email.`;
+        note.textContent = `Earn ${referralBonusText(REFERRAL_BONUS_PHP)} for every successful referral. A referral counts after your invited friend verifies their email and downloads or signs in to the app.`;
       }
 
       if (!referralState.items.length) {
-        list.innerHTML = `<div class="py-3 text-slate-400">No referrals yet. Share your link to earn ${referralBonusText(REFERRAL_BONUS_PHP)} per verified sign-up.</div>`;
+        list.innerHTML = `<div class="py-3 text-slate-400">No referrals yet. Share your link to earn ${referralBonusText(REFERRAL_BONUS_PHP)} per verified sign-up that downloads or opens the app.</div>`;
         return;
       }
 
@@ -4782,7 +4796,7 @@
         const bonus = Number(item.bonus_php || REFERRAL_BONUS_PHP);
         const statusHtml = ok
           ? `<span class="text-emerald-400 font-semibold">Active · +${escapeHtml(referralBonusText(bonus))}</span>`
-          : '<span class="text-slate-400">Invited</span>';
+          : '<span class="text-slate-400">Waiting for app</span>';
         return `<div class="py-2.5 flex items-center justify-between gap-2"><span class="text-slate-200 font-medium truncate">${escapeHtml(name)}</span>${statusHtml}</div>`;
       }).join('');
     }

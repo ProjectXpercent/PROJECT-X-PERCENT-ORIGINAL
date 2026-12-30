@@ -37,6 +37,18 @@ function json(body: unknown, status = 200) {
   });
 }
 
+// The app's WebView runs from appassets.androidplatform.net and sends the
+// platform marker from index.html. Either signal means the player is in the app.
+function isAppRequest(req: Request, body: { platform?: string } = {}): boolean {
+  if (String(body.platform || '').toLowerCase() === 'app') return true;
+  const ua = (req.headers.get('user-agent') || '').toLowerCase();
+  const origin = (req.headers.get('origin') || '').toLowerCase();
+  const referer = (req.headers.get('referer') || '').toLowerCase();
+  if (origin.includes('appassets.androidplatform.net') || referer.includes('appassets.androidplatform.net')) return true;
+  if (ua.includes('; wv') && ua.includes('version/')) return true;
+  return false;
+}
+
 async function verifyFirebaseToken(idToken: string, apiKey: string) {
   const res = await fetch(
     `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${apiKey}`,
@@ -72,7 +84,7 @@ Deno.serve(async (req) => {
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
   );
 
-  let body: { action?: string; game?: string; score?: number; rewardId?: string; referralCode?: string | null } = {};
+  let body: { action?: string; game?: string; score?: number; rewardId?: string; referralCode?: string | null; platform?: string } = {};
   try {
     body = await req.json();
   } catch (_error) {
@@ -90,6 +102,13 @@ Deno.serve(async (req) => {
       p_referral_code: referralCode || null,
     });
     if (error) return json({ error: 'register_failed', detail: error.message }, 500);
+    if (isAppRequest(req, body)) {
+      const { error: activityError } = await db.rpc('mark_referral_app_activity', {
+        p_uid: user.localId,
+        p_source: 'login',
+      });
+      if (activityError) console.error('App login mark failed:', activityError.message);
+    }
     return json({ ok: true, balancePhp: Number(data ?? 0) });
   }
 
@@ -106,7 +125,27 @@ Deno.serve(async (req) => {
       p_verified: true,
     });
     if (error) return json({ error: 'read_failed', detail: error.message }, 500);
+    if (isAppRequest(req, body)) {
+      const { error: activityError } = await db.rpc('mark_referral_app_activity', {
+        p_uid: user.localId,
+        p_source: 'login',
+      });
+      if (activityError) console.error('App login mark failed:', activityError.message);
+    }
     return json({ balancePhp: Number(data ?? 0) });
+  }
+
+  // The invited player tapped the APK download, or the app reported a sign-in.
+  // This confirms the referral. The bonus still needs a verified email and it
+  // is paid only once.
+  if (body.action === 'app_download' || body.action === 'app_login') {
+    const source = body.action === 'app_download' ? 'download' : 'login';
+    const { data, error } = await db.rpc('mark_referral_app_activity', {
+      p_uid: user.localId,
+      p_source: source,
+    });
+    if (error) return json({ error: 'app_activity_failed', detail: error.message }, 500);
+    return json({ ok: true, appActivity: data ?? null });
   }
 
   // Flappy Bird lives: 3 per round. A crash takes one off, and only the
@@ -251,7 +290,7 @@ Deno.serve(async (req) => {
         kind: 'referral',
         status: paid ? 'Success' : 'Pending',
         title: 'New referral',
-        body: `${name} signed up with your link. You get ₱${bonus} after their email is verified.`,
+        body: `${name} signed up with your link. You get ₱${bonus} after they verify their email and download or sign in to the app.`,
         time: row.created_at,
       });
       if (paid) {
@@ -260,7 +299,7 @@ Deno.serve(async (req) => {
           kind: 'referral',
           status: 'Success',
           title: `Referral bonus +₱${bonus}`,
-          body: `${name} verified their email. ₱${bonus} was added to your balance.`,
+          body: `${name} verified their email and used the app. ₱${bonus} was added to your balance.`,
           time: row.paid_at || row.created_at,
         });
       }

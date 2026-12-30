@@ -24,6 +24,9 @@ alter table public.balances add column if not exists welcome_bonus_paid boolean 
 -- tied to the player whose link it used. A successful (verified) referral pays ₱2.
 alter table public.balances add column if not exists referral_code text;
 alter table public.balances add column if not exists referred_by text;
+-- The app must be downloaded or signed in to before a referral bonus is paid.
+alter table public.balances add column if not exists app_downloaded_at timestamptz;
+alter table public.balances add column if not exists app_login_at timestamptz;
 create unique index if not exists balances_referral_code_idx
   on public.balances (referral_code) where referral_code is not null;
 
@@ -126,6 +129,98 @@ revoke all on function public.register_platform_user(text, text, boolean, text) 
 revoke all on function public.register_platform_user(text, text, boolean, text) from anon, authenticated;
 grant execute on function public.register_platform_user(text, text, boolean, text) to service_role;
 
+-- Pays a pending referral once the invited account has a verified email and the
+-- system has seen the Android app download or an app sign-in. Returns true only
+-- on the call that marks the referral Success.
+create or replace function public.pay_referral_if_eligible(p_uid text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  referral_bonus constant numeric := 2;
+  referrer_uid text;
+  eligible boolean;
+begin
+  select b.referred_by,
+         coalesce(b.email_verified, false)
+           and (b.app_downloaded_at is not null or b.app_login_at is not null)
+    into referrer_uid, eligible
+    from public.balances b
+   where b.firebase_uid = p_uid;
+
+  if referrer_uid is null or coalesce(eligible, false) is not true then
+    return false;
+  end if;
+
+  update public.referrals
+     set status = 'Success', paid_at = now()
+   where referred_uid = p_uid and status = 'Pending';
+  if not found then
+    return false;
+  end if;
+
+  update public.balances
+     set balance_php = balance_php + referral_bonus,
+         updated_at = now()
+   where firebase_uid = referrer_uid;
+  return true;
+end;
+$$;
+
+revoke all on function public.pay_referral_if_eligible(text) from public;
+revoke all on function public.pay_referral_if_eligible(text) from anon, authenticated;
+
+-- Records an app download or app sign-in for the signed-in player, then checks
+-- whether that completes a pending referral.
+create or replace function public.mark_referral_app_activity(
+  p_uid text,
+  p_source text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  detected boolean := false;
+  paid boolean := false;
+begin
+  if p_source = 'download' then
+    update public.balances
+       set app_downloaded_at = coalesce(app_downloaded_at, now()),
+           last_seen_at = now(),
+           updated_at = now()
+     where firebase_uid = p_uid;
+  elsif p_source = 'login' then
+    update public.balances
+       set app_login_at = coalesce(app_login_at, now()),
+           last_seen_at = now(),
+           updated_at = now()
+     where firebase_uid = p_uid;
+  else
+    return jsonb_build_object('ok', false, 'error', 'invalid_source');
+  end if;
+
+  paid := public.pay_referral_if_eligible(p_uid);
+  select (app_downloaded_at is not null or app_login_at is not null)
+    into detected
+    from public.balances
+   where firebase_uid = p_uid;
+
+  return jsonb_build_object(
+    'ok', true,
+    'appDetected', coalesce(detected, false),
+    'referralPaid', coalesce(paid, false)
+  );
+end;
+$$;
+
+revoke all on function public.mark_referral_app_activity(text, text) from public;
+revoke all on function public.mark_referral_app_activity(text, text) from anon, authenticated;
+grant execute on function public.mark_referral_app_activity(text, text) to service_role;
+
 drop function if exists public.grant_welcome_bonus(text, text);
 
 -- Creates the row on the first verified visit with a ₱0.00 balance. No free balance.
@@ -141,8 +236,6 @@ set search_path = public
 as $$
 declare
   current_balance numeric;
-  referral_bonus constant numeric := 2;
-  referrer_uid text;
 begin
   insert into public.balances (firebase_uid, email, balance_php, total_points, email_verified, welcome_bonus_paid, referral_code, last_seen_at, updated_at)
   values (p_uid, p_email, 0, 0, coalesce(p_verified, true), false,
@@ -154,19 +247,9 @@ begin
         last_seen_at = now(),
         updated_at = now();
 
-  -- A verified account pays its referrer once, ₱2.
-  select referred_by into referrer_uid from public.balances where firebase_uid = p_uid;
-  if referrer_uid is not null then
-    update public.referrals
-       set status = 'Success', paid_at = now()
-     where referred_uid = p_uid and status = 'Pending';
-    if found then
-      update public.balances
-         set balance_php = balance_php + referral_bonus,
-             updated_at = now()
-       where firebase_uid = referrer_uid;
-    end if;
-  end if;
+  -- Pay the referrer once the invited account is verified and the app download
+  -- or app sign-in has also been recorded.
+  perform public.pay_referral_if_eligible(p_uid);
 
   select balance_php into current_balance
     from public.balances
