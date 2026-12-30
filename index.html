@@ -3319,6 +3319,8 @@
     function showToast(message, duration = 2200) {
       const banner = document.getElementById('toastBanner');
       banner.textContent = message;
+      banner.style.overflowWrap = 'anywhere';
+      banner.style.wordBreak = 'break-word';
       banner.classList.remove('hidden');
       clearTimeout(showToast._timer);
       showToast._timer = setTimeout(() => {
@@ -4887,10 +4889,10 @@
         return `
           <div class="rounded-lg border-l-2 ${border} bg-obsidian-950/80 p-2 space-y-1">
             <div class="flex items-start justify-between gap-2">
-              <span class="font-semibold text-white leading-snug">${escapeHtml(item.title || '')}</span>
+              <span class="font-semibold text-white leading-snug" style="overflow-wrap:anywhere;word-break:break-word;">${escapeHtml(item.title || '')}</span>
               <span class="text-[9px] text-slate-500 shrink-0">${escapeHtml(notifTimeLabel(item.time))}</span>
             </div>
-            <div class="text-slate-300 leading-relaxed">${escapeHtml(item.body || '')}</div>
+            <div class="text-slate-300 leading-relaxed" style="overflow-wrap:anywhere;word-break:break-word;">${escapeHtml(item.body || '')}</div>
             <div class="text-[9px] uppercase tracking-wider text-slate-500">${escapeHtml(label)}</div>
           </div>
         `;
@@ -4910,12 +4912,15 @@
         items.forEach(item => { if (item.id) notifSeenIds.add(item.id); });
         renderNotifBadge(data ? data.unread : 0);
         if (list) list.innerHTML = notifRowsHtml(items);
-        // A new item is told at once with a toast and a shaking bell.
+        // A new item is told at once with the full text in a toast and a shaking bell.
         if (!isFirstLoad && fresh.length) {
           const newest = fresh[0];
-          showToast(newest.kind === 'announcement'
+          const head = newest.kind === 'announcement'
             ? `New announcement: ${newest.title}`
-            : String(newest.title || 'New notification'));
+            : String(newest.title || 'New notification');
+          const more = fresh.length > 1 ? ` (+${fresh.length - 1} more in the bell)` : '';
+          const full = newest.body ? `${head} — ${newest.body}` : head;
+          showToast(full + more, 6000);
           const bell = document.getElementById('notifBellBtn');
           if (bell) {
             bell.classList.remove('animate-bounce');
@@ -4925,7 +4930,9 @@
             loadNotifications._pulse = setTimeout(() => bell.classList.remove('animate-bounce'), 3000);
           }
         }
-        if (options.markRead) {
+        // Mark as read when the bell is open, so a new item that arrives
+        // while the panel is open is also counted as seen.
+        if (options.markRead || notifOpen) {
           await supabaseBalanceRequest('notifications_read');
           renderNotifBadge(0);
         }

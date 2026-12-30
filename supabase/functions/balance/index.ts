@@ -343,7 +343,7 @@ Deno.serve(async (req) => {
     items.sort((a, b) => (Date.parse(String(b.time)) || 0) - (Date.parse(String(a.time)) || 0));
     const unread = items.filter(item => (Date.parse(String(item.time)) || 0) > readAt).length;
 
-    return json({ ok: true, items: items.slice(0, 30), unread });
+    return json({ ok: true, items: items.slice(0, 50), unread });
   }
 
   // Marks every notification as seen, so the red badge goes away.

@@ -101,6 +101,55 @@ function rpcForNetwork(network: string | null | undefined): { network: string; r
   return { network: net, rpcUrl: (!network && custom) ? custom : defaultUrl };
 }
 
+type HotDeposit = {
+  signature: string;
+  amountSol: number;
+  from: string;
+  time: string | null;
+};
+
+// Recent SOL deposits that came INTO the hot wallet. Payouts sent out are skipped.
+async function getHotWalletDeposits(
+  connection: Connection,
+  owner: PublicKey,
+  limit = 10,
+): Promise<HotDeposit[]> {
+  try {
+    const sigs = await connection.getSignaturesForAddress(owner, { limit }, 'confirmed');
+    const rows = await Promise.all(
+      sigs
+        .filter((item) => !item.err)
+        .map(async (item) => {
+          try {
+            const tx = await connection.getParsedTransaction(item.signature, {
+              maxSupportedTransactionVersion: 0,
+              commitment: 'confirmed',
+            });
+            if (!tx || !tx.meta || tx.meta.err) return null;
+            const keys = tx.transaction.message.accountKeys;
+            const idx = keys.findIndex((key) => key.pubkey.equals(owner));
+            if (idx < 0) return null;
+            const delta = tx.meta.postBalances[idx] - tx.meta.preBalances[idx];
+            if (delta <= 0) return null;
+            const sender = keys.find((key) => key.signer && !key.pubkey.equals(owner));
+            return {
+              signature: item.signature,
+              amountSol: delta / LAMPORTS_PER_SOL,
+              from: sender ? sender.pubkey.toBase58() : '',
+              time: item.blockTime ? new Date(item.blockTime * 1000).toISOString() : null,
+            };
+          } catch (_error) {
+            return null;
+          }
+        }),
+    );
+    return rows.filter((row): row is HotDeposit => Boolean(row));
+  } catch (error) {
+    console.error('Hot wallet deposits check failed:', error);
+    return [];
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
@@ -169,8 +218,9 @@ Deno.serve(async (req) => {
       return json({ error: 'withdrawals_failed', detail: withdrawalsRes.error.message }, 500);
     }
 
-    // Hot wallet balance (Solana). Safe to fail: never block the overview.
+    // Hot wallet balance and deposits (Solana). Safe to fail: never block the overview.
     let hotWallet: { address: string; balanceSol: number; network: string } | null = null;
+    let deposits: HotDeposit[] = [];
     try {
       const sender = loadHotWallet();
       if (sender) {
@@ -182,6 +232,7 @@ Deno.serve(async (req) => {
           balanceSol: balanceLamports / LAMPORTS_PER_SOL,
           network,
         };
+        deposits = await getHotWalletDeposits(connection, sender.publicKey, 10);
       }
     } catch (error) {
       console.error('Hot wallet balance check failed:', error);
@@ -193,6 +244,7 @@ Deno.serve(async (req) => {
       announcements: announcementsRes.error ? [] : (announcementsRes.data ?? []),
       tickets: ticketsRes.error ? [] : (ticketsRes.data ?? []),
       hotWallet,
+      deposits,
       serverTime: new Date().toISOString(),
     });
   }

@@ -158,7 +158,7 @@
 <body class="p-3 sm:p-5 md:p-7">
 
   <!-- Non-blocking toast banner for feedback -->
-  <div id="toastBanner" class="fixed top-4 left-1/2 -translate-x-1/2 z-[70] hidden max-w-md w-[calc(100%-24px)] px-4 py-2.5 rounded-xl bg-obsidian-850 border border-champagne-300/60 text-champagne-200 text-xs font-semibold shadow-2xl text-center"></div>
+  <div id="toastBanner" style="overflow-wrap:anywhere;word-break:break-word;" class="fixed top-4 left-1/2 -translate-x-1/2 z-[70] hidden max-w-md w-[calc(100%-24px)] px-4 py-2.5 rounded-xl bg-obsidian-850 border border-champagne-300/60 text-champagne-200 text-xs font-semibold shadow-2xl text-center"></div>
 
   <!-- ==================== ADMIN SIGN-IN GATE ==================== -->
   <div id="adminGate" class="fixed inset-0 z-[60] bg-obsidian-950/95 flex items-center justify-center p-4">
@@ -232,7 +232,7 @@
             class="hidden absolute right-0 mt-2 w-80 sm:w-96 lux-card p-3 space-y-2.5 z-50 border border-champagne-300/50"
           >
             <div class="flex items-center justify-between border-b border-white/10 pb-2">
-              <span class="text-xs font-bold text-champagne-300">Alerts — Withdrawals &amp; Support</span>
+              <span class="text-xs font-bold text-champagne-300">Alerts — Withdrawals, Support &amp; Deposits</span>
               <button type="button" onclick="loadPanelData()" class="text-[11px] text-emerald-400 hover:underline font-semibold">
                 Refresh
               </button>
@@ -357,6 +357,20 @@
       </div>
       <div id="adminLeaderboardList" class="space-y-1.5 text-xs max-h-[320px] overflow-y-auto pr-1">
         <p class="text-slate-400">Loading leaderboard...</p>
+      </div>
+    </section>
+
+    <!-- 4c. Hot Wallet Deposits -->
+    <section aria-label="Hot Wallet Deposits" class="lux-card p-4 space-y-3">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3">
+        <div>
+          <h2 class="font-editorial text-xl font-bold text-white">Hot Wallet Deposits</h2>
+          <p class="text-xs text-slate-400">New SOL deposits to the hot wallet show here and in the notification bell.</p>
+        </div>
+        <button type="button" onclick="loadPanelData()" class="btn-obsidian px-3 py-2 text-xs shrink-0">Refresh deposits</button>
+      </div>
+      <div id="hotWalletDepositsList" class="space-y-2 text-xs max-h-[320px] overflow-y-auto pr-1">
+        <p class="text-slate-400">Loading deposits...</p>
       </div>
     </section>
 
@@ -528,6 +542,10 @@
     let announcements = [];
     let supportTickets = [];
     let hotWallet = null;
+    let hotWalletDeposits = [];
+    let seenDepositSignatures = null;
+    let unseenDepositSignatures = new Set();
+    const DEPOSIT_SEEN_KEY = 'pxpAdminSeenDeposits';
     let notifOpen = false;
     let loadedOnce = false;
     let autoRefreshTimer = null;
@@ -548,7 +566,7 @@
       if (!document.hidden && main && !main.classList.contains('hidden')) loadPanelData();
     });
 
-    function showToast(message) {
+    function showToast(message, duration = 2400) {
       const banner = document.getElementById('toastBanner');
       if (!banner) return;
       banner.textContent = message;
@@ -556,7 +574,99 @@
       clearTimeout(showToast._timer);
       showToast._timer = setTimeout(() => {
         banner.classList.add('hidden');
-      }, 2400);
+      }, duration);
+    }
+
+    function formatSol(value) {
+      const num = Number(value) || 0;
+      return num.toLocaleString('en-US', { maximumFractionDigits: 9 });
+    }
+
+    function shortAddress(value) {
+      const text = String(value || '');
+      return text.length > 12 ? `${text.slice(0, 6)}…${text.slice(-4)}` : text;
+    }
+
+    function loadSeenDepositSignatures() {
+      try {
+        const raw = localStorage.getItem(DEPOSIT_SEEN_KEY);
+        if (raw === null) return null;
+        const list = JSON.parse(raw);
+        return new Set(Array.isArray(list) ? list : []);
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function saveSeenDepositSignatures(set) {
+      try {
+        localStorage.setItem(DEPOSIT_SEEN_KEY, JSON.stringify(Array.from(set).slice(-200)));
+      } catch (e) {}
+    }
+
+    // Finds new deposits to the hot wallet and alerts the admin once per deposit.
+    function handleDepositAlerts() {
+      const ids = hotWalletDeposits.map(item => item.signature).filter(Boolean);
+      if (seenDepositSignatures === null) {
+        const stored = loadSeenDepositSignatures();
+        if (stored === null) {
+          // First visit: keep the existing deposits as the starting point.
+          seenDepositSignatures = new Set(ids);
+          saveSeenDepositSignatures(seenDepositSignatures);
+          return;
+        }
+        seenDepositSignatures = stored;
+      }
+      const fresh = hotWalletDeposits.filter(item => item.signature && !seenDepositSignatures.has(item.signature));
+      if (!fresh.length) return;
+      fresh.forEach(item => {
+        seenDepositSignatures.add(item.signature);
+        unseenDepositSignatures.add(item.signature);
+      });
+      saveSeenDepositSignatures(seenDepositSignatures);
+      const newest = fresh[0];
+      const fromText = newest.from ? ` from ${shortAddress(newest.from)}` : '';
+      const more = fresh.length > 1 ? ` (+${fresh.length - 1} more)` : '';
+      showToast(`New deposit received: +${formatSol(newest.amountSol)} SOL${fromText}${more}`, 6000);
+      const bell = document.getElementById('notifBellBtn');
+      if (bell) {
+        bell.classList.remove('animate-bounce');
+        void bell.offsetWidth;
+        bell.classList.add('animate-bounce');
+        clearTimeout(handleDepositAlerts._pulse);
+        handleDepositAlerts._pulse = setTimeout(() => bell.classList.remove('animate-bounce'), 3000);
+      }
+    }
+
+    function markDepositAlertsSeen() {
+      if (!unseenDepositSignatures.size) return;
+      unseenDepositSignatures = new Set();
+      renderNotifications();
+      renderDeposits();
+    }
+
+    function renderDeposits() {
+      const el = document.getElementById('hotWalletDepositsList');
+      if (!el) return;
+      if (!hotWalletDeposits.length) {
+        el.innerHTML = '<p class="text-slate-400">No SOL deposits found for the hot wallet yet.</p>';
+        return;
+      }
+      el.innerHTML = hotWalletDeposits.map(item => {
+        const sig = String(item.signature || '');
+        const isNew = unseenDepositSignatures.has(sig);
+        return `
+          <div id="deposit-${escapeHtml(sig)}" class="p-3 rounded-xl bg-obsidian-950/90 border ${isNew ? 'border-emerald-400/60' : 'border-white/10'} space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-bold text-emerald-400">+${escapeHtml(formatSol(item.amountSol))} SOL</span>
+              <span class="text-[10px] text-slate-500">${escapeHtml(item.time ? formatDate(item.time) : '—')}</span>
+            </div>
+            <div class="text-[11px] text-slate-300" style="overflow-wrap:anywhere;"><span class="text-slate-500">From:</span> ${escapeHtml(item.from || 'unknown wallet')}</div>
+            <div class="text-[10px] text-slate-500" style="overflow-wrap:anywhere;"><span>Tx:</span> ${escapeHtml(sig)}</div>
+            ${sig ? `<a href="https://solscan.io/tx/${encodeURIComponent(sig)}" target="_blank" rel="noopener noreferrer" class="inline-block text-[11px] text-champagne-300 underline">View on Solscan</a>` : ''}
+          </div>
+        `;
+      }).join('');
     }
 
     function copyHotWalletAddress() {
@@ -724,6 +834,8 @@
         announcements = Array.isArray(data.announcements) ? data.announcements : [];
         supportTickets = Array.isArray(data.tickets) ? data.tickets : [];
         hotWallet = data.hotWallet || null;
+        hotWalletDeposits = Array.isArray(data.deposits) ? data.deposits : [];
+        handleDepositAlerts();
 
         // Alert on new open support concerns without a page reload.
         const openIds = supportTickets.filter(item => item.status !== 'done').map(item => item.id);
@@ -774,7 +886,8 @@
       if (event) event.stopPropagation();
       notifOpen = !notifOpen;
       document.getElementById('notifPopover').classList.toggle('hidden', !notifOpen);
-      renderNotifications();
+      if (notifOpen) renderNotifications();
+      else markDepositAlertsSeen();
     }
 
     document.addEventListener('click', event => {
@@ -784,6 +897,7 @@
       if (!popover.contains(event.target) && !bell.contains(event.target)) {
         notifOpen = false;
         popover.classList.add('hidden');
+        markDepositAlertsSeen();
       }
     });
 
@@ -1033,7 +1147,7 @@
               <span class="font-bold text-champagne-300">${escapeHtml(formatPhp(item.amount_php))}</span>
               ${getStatusBadge(item.status)}
             </div>
-            <div class="text-slate-400 truncate">${escapeHtml(item.payment_method)} • ${escapeHtml(item.account_number)}</div>
+            <div class="text-slate-400" style="overflow-wrap:anywhere;">${escapeHtml(item.payment_method)} • ${escapeHtml(item.account_number)}</div>
             <div class="text-slate-500">${escapeHtml(formatDate(item.created_at))}</div>
           </div>
         `).join('')
@@ -1087,7 +1201,8 @@
       const listEl = document.getElementById('notifListContainer');
       const pending = withdrawalRequests.filter(needsReview);
       const openTickets = supportTickets.filter(item => item.status !== 'done');
-      const total = pending.length + openTickets.length;
+      const newDeposits = hotWalletDeposits.filter(item => item.signature && unseenDepositSignatures.has(item.signature));
+      const total = pending.length + openTickets.length + newDeposits.length;
 
       if (badge) {
         badge.textContent = String(total);
@@ -1096,9 +1211,24 @@
 
       if (!listEl) return;
       if (!total) {
-        listEl.innerHTML = `<p class="text-slate-400 text-center py-4">No pending requests or open concerns.</p>`;
+        listEl.innerHTML = `<p class="text-slate-400 text-center py-4">No pending requests, open concerns, or new deposits.</p>`;
         return;
       }
+
+      const depositHtml = newDeposits.slice(0, 10).map(item => `
+        <button
+          type="button"
+          onclick="jumpToDeposit('${escapeHtml(item.signature)}')"
+          class="w-full text-left p-2.5 rounded-xl border bg-emerald-500/10 border-emerald-400/45"
+        >
+          <div class="flex items-start justify-between gap-2">
+            <span class="font-bold text-emerald-400">Deposit +${escapeHtml(formatSol(item.amountSol))} SOL</span>
+            <span class="text-[10px] text-slate-500 shrink-0">${escapeHtml(item.time ? timeAgo(item.time) : '')}</span>
+          </div>
+          <div class="text-[11px] text-slate-300" style="overflow-wrap:anywhere;">From: ${escapeHtml(item.from || 'unknown wallet')}</div>
+          <div class="text-[10px] text-emerald-300 font-semibold mt-1">New deposit to hot wallet</div>
+        </button>
+      `).join('');
 
       const ticketHtml = openTickets.slice(0, 10).map(item => `
         <button
@@ -1106,12 +1236,12 @@
           onclick="jumpToTicket('${escapeHtml(item.id)}')"
           class="w-full text-left p-2.5 rounded-xl border bg-amber-500/10 border-amber-300/45"
         >
-          <div class="flex items-center justify-between gap-2">
-            <span class="font-bold text-white truncate">Support #${escapeHtml(ticketCode(item.id))} — ${escapeHtml(item.name || 'Player')}</span>
+          <div class="flex items-start justify-between gap-2">
+            <span class="font-bold text-white" style="overflow-wrap:anywhere;">Support #${escapeHtml(ticketCode(item.id))} — ${escapeHtml(item.name || 'Player')}</span>
             <span class="text-[10px] text-slate-500 shrink-0">${escapeHtml(timeAgo(item.created_at))}</span>
           </div>
-          <div class="text-[11px] text-slate-300 truncate">${escapeHtml(item.concern || '')}</div>
-          <div class="text-[10px] text-amber-300 font-semibold mt-1">New support concern • ${escapeHtml(item.email || '')}</div>
+          <div class="text-[11px] text-slate-300" style="overflow-wrap:anywhere;">${escapeHtml(item.concern || '')}</div>
+          <div class="text-[10px] text-amber-300 font-semibold mt-1" style="overflow-wrap:anywhere;">New support concern • ${escapeHtml(item.email || '')}</div>
         </button>
       `).join('');
 
@@ -1121,11 +1251,11 @@
           onclick="jumpToRequest('${escapeHtml(item.id)}')"
           class="w-full text-left p-2.5 rounded-xl border bg-champagne-400/10 border-champagne-300/45"
         >
-          <div class="flex items-center justify-between gap-2">
-            <span class="font-bold text-white truncate">${escapeHtml(item.email || 'Player')}</span>
+          <div class="flex items-start justify-between gap-2">
+            <span class="font-bold text-white" style="overflow-wrap:anywhere;">${escapeHtml(item.email || 'Player')}</span>
             <span class="font-bold text-champagne-300 shrink-0">${escapeHtml(formatPhp(item.amount_php))}</span>
           </div>
-          <div class="text-[11px] text-slate-400 truncate">${escapeHtml(item.payment_method)} • ${escapeHtml(item.account_number)}</div>
+          <div class="text-[11px] text-slate-400" style="overflow-wrap:anywhere;">${escapeHtml(item.payment_method)} • ${escapeHtml(item.account_number)}</div>
           <div class="flex items-center justify-between mt-1 text-[10px]">
             <span class="text-amber-300 font-semibold">Pending review</span>
             <span class="text-slate-500">${escapeHtml(timeAgo(item.created_at))}</span>
@@ -1133,7 +1263,20 @@
         </button>
       `).join('');
 
-      listEl.innerHTML = ticketHtml + withdrawalHtml;
+      listEl.innerHTML = depositHtml + ticketHtml + withdrawalHtml;
+    }
+
+    function jumpToDeposit(signature) {
+      notifOpen = false;
+      document.getElementById('notifPopover').classList.add('hidden');
+      const listEl = document.getElementById('hotWalletDepositsList');
+      if (listEl) listEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const card = document.getElementById(`deposit-${signature}`);
+      if (card) {
+        card.classList.remove('highlight-pulse');
+        void card.offsetWidth;
+        card.classList.add('highlight-pulse');
+      }
     }
 
     function renderAnnouncements() {
@@ -1143,10 +1286,10 @@
         ? announcements.map(item => `
           <div class="p-2.5 rounded-xl bg-obsidian-950/90 border border-white/10">
             <div class="flex items-start justify-between gap-2">
-              <span class="font-bold text-white">${escapeHtml(item.title)}</span>
+              <span class="font-bold text-white" style="overflow-wrap:anywhere;">${escapeHtml(item.title)}</span>
               <span class="text-[10px] text-slate-500 shrink-0">${escapeHtml(timeAgo(item.created_at))}</span>
             </div>
-            <div class="text-slate-300 mt-0.5">${escapeHtml(item.message)}</div>
+            <div class="text-slate-300 mt-0.5" style="overflow-wrap:anywhere;">${escapeHtml(item.message)}</div>
           </div>
         `).join('')
         : '<p class="text-slate-400">No announcements yet.</p>';
@@ -1307,8 +1450,9 @@
       document.getElementById('statSuccessWithdrawals').textContent = String(successItems.length);
       document.getElementById('statSuccessAmountSub').textContent = `${formatPhp(successSum)} paid out`;
 
-      // Bell Popover and announcements
+      // Bell Popover, deposits and announcements
       renderNotifications();
+      renderDeposits();
       renderAnnouncements();
       renderTickets();
 
