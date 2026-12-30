@@ -2865,39 +2865,155 @@
       return Boolean(activeFirebaseUser && appState.loggedIn);
     }
 
-    // Adds the points of one finished round to the saved balance.
-    async function creditGameReward(game, score) {
-      const points = Math.floor(Number(score) || 0);
-      if (!supabaseBalanceReady() || points <= 0) return;
+    // Rewards of finished rounds that have not reached the server yet. Each
+    // round has a unique rewardId, so a resend can never pay the same round twice.
+    const PENDING_REWARD_KEY = 'px_pending_rewards_v1';
+    const REWARD_RETRY_DELAYS = [3000, 8000, 20000, 45000, 60000];
+    let rewardRetryCount = 0;
+    let rewardFlushTimer = null;
+    let rewardFlushRunning = false;
+
+    function readPendingRewards() {
       try {
-        const data = await supabaseBalanceRequest('credit', {
-          game,
-          score: Math.min(points, MAX_REWARD_SCORE)
-        });
-        if (data && Number.isFinite(Number(data.balancePhp))) {
-          // The server value now holds every point of the round.
-          liveRewardPreviewPoints = 0;
-          appState.balancePhp = Number(data.balancePhp);
-          updateBalanceDisplays();
-          if (activeFirebaseUser) writeCachedBalance(activeFirebaseUser.uid, appState.balancePhp);
-          showToast(`+${formatMicroBalance(Math.min(points, MAX_REWARD_SCORE) * REWARD_PHP_PER_POINT)} added to balance`);
-        }
-        if (game === 'flappy') {
-          if (data && Number.isFinite(Number(data.flappyBest)) && Number(data.flappyBest) > (appState.flappyBest || 0)) {
-            appState.flappyBest = Number(data.flappyBest);
-            saveAppState();
-            renderAll();
-          }
-          loadLeaderboard();
-        }
+        const list = JSON.parse(localStorage.getItem(PENDING_REWARD_KEY) || '[]');
+        return Array.isArray(list) ? list.filter(item => item && item.rewardId && item.uid) : [];
       } catch (error) {
-        console.error('Balance credit failed:', error);
-        // Take the unsaved points off the screen so the number stays true.
-        liveRewardPreviewPoints = 0;
-        updateBalanceDisplays();
-        showToast('Reward could not be saved. Check your connection.');
+        return [];
       }
     }
+
+    function writePendingRewards(list) {
+      try {
+        if (list.length) localStorage.setItem(PENDING_REWARD_KEY, JSON.stringify(list.slice(-50)));
+        else localStorage.removeItem(PENDING_REWARD_KEY);
+      } catch (error) {}
+    }
+
+    function createRewardId() {
+      try {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+      } catch (error) {}
+      return 'r-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 14) + Math.random().toString(36).slice(2, 14);
+    }
+
+    // Points still in the queue for the signed-in player, shown on screen so
+    // they do not look lost while the connection is down.
+    function pendingRewardPointsForActiveUser() {
+      if (!activeFirebaseUser) return 0;
+      return readPendingRewards()
+        .filter(item => item.uid === activeFirebaseUser.uid)
+        .reduce((sum, item) => sum + (Number(item.points) || 0), 0);
+    }
+
+    function scheduleRewardFlush() {
+      if (rewardFlushTimer) return;
+      const delay = REWARD_RETRY_DELAYS[Math.min(rewardRetryCount, REWARD_RETRY_DELAYS.length - 1)];
+      rewardRetryCount += 1;
+      rewardFlushTimer = setTimeout(() => {
+        rewardFlushTimer = null;
+        flushPendingRewards();
+      }, delay);
+    }
+
+    // Sends every saved reward of the signed-in player, oldest first.
+    async function flushPendingRewards(showNotice = false) {
+      if (rewardFlushRunning || !supabaseBalanceReady() || !activeFirebaseUser) return;
+      const uid = activeFirebaseUser.uid;
+      const mine = readPendingRewards().filter(item => item.uid === uid);
+      if (!mine.length) return;
+      rewardFlushRunning = true;
+      let allSent = true;
+      try {
+        for (const item of mine) {
+          if (!activeFirebaseUser || activeFirebaseUser.uid !== uid) { allSent = false; break; }
+          const sent = await sendPendingReward(item, showNotice);
+          if (!sent) { allSent = false; break; }
+        }
+      } finally {
+        rewardFlushRunning = false;
+      }
+      if (allSent) {
+        rewardRetryCount = 0;
+        if (rewardFlushTimer) {
+          clearTimeout(rewardFlushTimer);
+          rewardFlushTimer = null;
+        }
+      } else if (activeFirebaseUser && activeFirebaseUser.uid === uid) {
+        scheduleRewardFlush();
+      }
+    }
+
+    // Sends one saved round. The server pays it once per rewardId.
+    async function sendPendingReward(item, showNotice) {
+      try {
+        const data = await supabaseBalanceRequest('credit', {
+          game: item.game,
+          score: item.points,
+          rewardId: item.rewardId
+        });
+        if (!data || !Number.isFinite(Number(data.balancePhp))) throw new Error('Missing balance in reply');
+        // Saved on the server: take it off the queue before showing the new balance.
+        writePendingRewards(readPendingRewards().filter(p => p.rewardId !== item.rewardId));
+        if (activeFirebaseUser && activeFirebaseUser.uid === item.uid) {
+          appState.balancePhp = Number(data.balancePhp);
+          updateBalanceDisplays();
+          writeCachedBalance(item.uid, appState.balancePhp);
+          if (data.credited !== false && showNotice) {
+            showToast(`+${formatMicroBalance(item.points * REWARD_PHP_PER_POINT)} added to balance`);
+          }
+          if (item.game === 'flappy') {
+            if (Number.isFinite(Number(data.flappyBest)) && Number(data.flappyBest) > (appState.flappyBest || 0)) {
+              appState.flappyBest = Number(data.flappyBest);
+              saveAppState();
+              renderAll();
+            }
+            loadLeaderboard();
+          }
+        }
+        return true;
+      } catch (error) {
+        console.error('Balance credit failed:', error);
+        return false;
+      }
+    }
+
+    // Adds the points of one finished round to the saved balance.
+    // The round is saved in a local queue first, then sent. If the connection
+    // drops, the saved round is sent again later and is paid only once.
+    async function creditGameReward(game, score) {
+      const points = Math.min(Math.floor(Number(score) || 0), MAX_REWARD_SCORE);
+      if (!supabaseBalanceReady() || points <= 0 || !activeFirebaseUser) return;
+      const item = {
+        rewardId: createRewardId(),
+        uid: activeFirebaseUser.uid,
+        game,
+        points,
+        createdAt: Date.now()
+      };
+      const list = readPendingRewards();
+      list.push(item);
+      writePendingRewards(list);
+      // The points now live in the queue, so the live preview stops.
+      liveRewardPreviewPoints = 0;
+      updateBalanceDisplays();
+      const sent = await sendPendingReward(item, true);
+      if (!sent) {
+        showToast('Points saved. They will add to your balance when the connection returns.');
+        scheduleRewardFlush();
+        return;
+      }
+      rewardRetryCount = 0;
+      flushPendingRewards();
+    }
+
+    window.addEventListener('online', () => {
+      rewardRetryCount = 0;
+      if (rewardFlushTimer) {
+        clearTimeout(rewardFlushTimer);
+        rewardFlushTimer = null;
+      }
+      flushPendingRewards();
+    });
 
     // Flappy Bird leaderboard (top 50 highest scores).
     let leaderboardState = { items: [], myBest: 0, loaded: false, error: false };
@@ -3364,7 +3480,8 @@
     }
 
     function updateBalanceDisplays() {
-      const shownBalance = appState.balancePhp + liveRewardPreviewPoints * REWARD_PHP_PER_POINT;
+      const shownBalance = appState.balancePhp
+        + (liveRewardPreviewPoints + pendingRewardPointsForActiveUser()) * REWARD_PHP_PER_POINT;
       const formattedBalance = formatMicroBalance(shownBalance);
       document.getElementById('balanceDisplay').textContent = formattedBalance;
       document.getElementById('gameBalanceDisplay').textContent = formattedBalance;
@@ -7676,6 +7793,8 @@
       // Ask for the balance in parallel with the profile read, so the number
       // comes back sooner. The cached value stays on screen meanwhile.
       refreshCloudBalance();
+      // Send any rounds saved while the connection was down.
+      flushPendingRewards();
 
       // The saved user can be stale after an email verification click, so read
       // the fresh record from Firebase before showing the verification panel.

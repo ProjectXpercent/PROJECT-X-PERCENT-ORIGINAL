@@ -213,6 +213,69 @@ revoke all on function public.credit_balance(text, text, numeric, integer) from 
 revoke all on function public.credit_balance(text, text, numeric, integer) from anon, authenticated;
 grant execute on function public.credit_balance(text, text, numeric, integer) to service_role;
 
+-- One row per finished game round. The browser sends a unique reward id with
+-- each round, so a round that is sent again after a lost connection is paid
+-- only once.
+create table if not exists public.reward_credits (
+  reward_id text primary key,
+  firebase_uid text not null,
+  game text,
+  points integer not null default 0,
+  amount_php numeric(14, 8) not null default 0,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists reward_credits_uid_idx
+  on public.reward_credits (firebase_uid, created_at desc);
+
+alter table public.reward_credits enable row level security;
+
+-- Pays a round once per reward id. A second call with the same reward id
+-- returns credited = false and the balance stays the same.
+create or replace function public.credit_balance_once(
+  p_uid text,
+  p_email text,
+  p_reward_id text,
+  p_amount numeric,
+  p_points integer,
+  p_game text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  inserted_id text;
+  new_balance numeric;
+begin
+  insert into public.reward_credits (reward_id, firebase_uid, game, points, amount_php)
+  values (p_reward_id, p_uid, p_game, greatest(p_points, 0), greatest(p_amount, 0))
+  on conflict (reward_id) do nothing
+  returning reward_id into inserted_id;
+
+  if inserted_id is not null then
+    insert into public.balances (firebase_uid, email, balance_php, total_points, updated_at)
+    values (p_uid, p_email, greatest(p_amount, 0), greatest(p_points, 0), now())
+    on conflict (firebase_uid) do update
+      set balance_php = public.balances.balance_php + greatest(p_amount, 0),
+          total_points = public.balances.total_points + greatest(p_points, 0),
+          email = coalesce(excluded.email, public.balances.email),
+          updated_at = now()
+    returning balance_php into new_balance;
+
+    return jsonb_build_object('balancePhp', new_balance, 'credited', true);
+  end if;
+
+  select balance_php into new_balance from public.balances where firebase_uid = p_uid;
+  return jsonb_build_object('balancePhp', coalesce(new_balance, 0), 'credited', false);
+end;
+$$;
+
+revoke all on function public.credit_balance_once(text, text, text, numeric, integer, text) from public;
+revoke all on function public.credit_balance_once(text, text, text, numeric, integer, text) from anon, authenticated;
+grant execute on function public.credit_balance_once(text, text, text, numeric, integer, text) to service_role;
+
 -- ============================================================================
 -- Flappy Bird lives (3 per round; only the rewarded video refills them)
 -- The browser never writes this column directly: only the `balance` Edge

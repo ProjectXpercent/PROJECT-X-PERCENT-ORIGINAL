@@ -64,7 +64,7 @@ Deno.serve(async (req) => {
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
   );
 
-  let body: { action?: string; game?: string; score?: number; referralCode?: string | null } = {};
+  let body: { action?: string; game?: string; score?: number; rewardId?: string; referralCode?: string | null } = {};
   try {
     body = await req.json();
   } catch (_error) {
@@ -400,14 +400,34 @@ Deno.serve(async (req) => {
 
     const countedPoints = Math.min(points, MAX_SCORE_PER_CALL);
     const amount = countedPoints * REWARD_PHP_PER_POINT;
+    const rewardId = typeof body.rewardId === 'string' ? body.rewardId.trim() : '';
 
-    const { data, error } = await db.rpc('credit_balance', {
-      p_uid: user.localId,
-      p_email: user.email ?? null,
-      p_amount: amount,
-      p_points: countedPoints,
-    });
-    if (error) return json({ error: 'credit_failed', detail: error.message }, 500);
+    let balancePhp = 0;
+    let credited = true;
+
+    if (/^[A-Za-z0-9_-]{8,64}$/.test(rewardId)) {
+      // A round sent again with the same reward id is paid only once.
+      const { data, error } = await db.rpc('credit_balance_once', {
+        p_uid: user.localId,
+        p_email: user.email ?? null,
+        p_reward_id: rewardId,
+        p_amount: amount,
+        p_points: countedPoints,
+        p_game: body.game,
+      });
+      if (error) return json({ error: 'credit_failed', detail: error.message }, 500);
+      balancePhp = Number(data?.balancePhp ?? 0);
+      credited = data?.credited === true;
+    } else {
+      const { data, error } = await db.rpc('credit_balance', {
+        p_uid: user.localId,
+        p_email: user.email ?? null,
+        p_amount: amount,
+        p_points: countedPoints,
+      });
+      if (error) return json({ error: 'credit_failed', detail: error.message }, 500);
+      balancePhp = Number(data ?? 0);
+    }
 
     // Flappy Bird keeps only the highest score for the leaderboard.
     let flappyBest: number | null = null;
@@ -420,7 +440,8 @@ Deno.serve(async (req) => {
     }
 
     return json({
-      balancePhp: Number(data ?? 0),
+      balancePhp,
+      credited,
       creditedPhp: amount,
       points: countedPoints,
       flappyBest,
