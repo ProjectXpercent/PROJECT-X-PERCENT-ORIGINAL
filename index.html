@@ -1516,7 +1516,9 @@
       setTimeout(function () {
         var lp = document.getElementById('loginPage');
         var dp = document.getElementById('dashboardPage');
+        var gp = document.getElementById('appDownloadGate');
         if (!lp || !dp) return;
+        if (gp && !gp.classList.contains('hidden')) return;
         if (lp.classList.contains('hidden') && dp.classList.contains('hidden')) {
           lp.classList.remove('hidden');
         }
@@ -1606,7 +1608,7 @@
           </div>
 
           <button id="authSubmitBtn" type="submit" class="btn-champagne w-full py-3 text-xs uppercase tracking-wider mt-1">
-            Access Dashboard
+            Sign In
           </button>
 
           <p class="text-[10px] text-center text-champagne-200/80 leading-relaxed">
@@ -1660,6 +1662,55 @@
           By using this app, you agree to our
           <a href="/privacy-policy.html" class="text-champagne-300 underline hover:text-champagne-200">Privacy Policy</a>.
         </p>
+      </div>
+    </section>
+
+    <!-- ==================== APP DOWNLOAD GATE (website only) ==================== -->
+    <section id="appDownloadGate" class="hidden pt-4">
+      <div class="lux-card p-6 text-center space-y-4">
+        <div class="flex items-center justify-center gap-3 pt-1">
+          <img
+            src="./pxp-logo-96.png"
+            width="56" height="56"
+            alt="PROJECT X PERCENT Emblem"
+            loading="eager" decoding="sync"
+            class="w-14 h-14 rounded-2xl object-cover border border-champagne-300/40 bg-obsidian-950 shrink-0"
+          />
+        </div>
+
+        <div>
+          <p class="text-[10px] font-semibold uppercase tracking-[0.24em] text-champagne-300">
+            PROJECT X PERCENT
+          </p>
+          <h1 class="font-editorial text-2xl font-bold text-white mt-0.5 leading-tight">
+            Download the App
+          </h1>
+        </div>
+
+        <p class="text-xs text-slate-300 leading-relaxed">
+          Your account is ready. The dashboard is only inside the PROJECT X PERCENT Android app.
+          Download and install the app on your phone, then sign in with the same account.
+        </p>
+
+        <p id="appDownloadGateNote" class="hidden rounded-xl border border-champagne-300/20 bg-obsidian-950/70 p-3 text-left text-[11px] text-slate-300 leading-relaxed"></p>
+
+        <a
+          id="appDownloadBtn"
+          href="/projectxpercent-v1.0.0-18.apk"
+          download
+          class="btn-champagne w-full py-3 text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2"
+        >
+          Download Android App (APK)
+        </a>
+
+        <p class="text-[10px] text-slate-400 leading-relaxed">
+          The APK is the install file for Android phones. Inside the app you can open the dashboard,
+          play games, complete tasks, see your referrals, and request withdrawals.
+        </p>
+
+        <button type="button" onclick="logoutUser()" class="w-full py-1.5 text-[10px] text-slate-400 underline">
+          Sign out / Use another account
+        </button>
       </div>
     </section>
 
@@ -3601,7 +3652,7 @@
       const isReg = mode === 'register';
       document.getElementById('loginModeBtn').className = isReg ? 'btn-obsidian py-2.5 text-xs' : 'btn-champagne py-2.5 text-xs';
       document.getElementById('registerModeBtn').className = isReg ? 'btn-champagne py-2.5 text-xs' : 'btn-obsidian py-2.5 text-xs';
-      document.getElementById('authSubmitBtn').textContent = isReg ? 'Create Account' : 'Access Dashboard';
+      document.getElementById('authSubmitBtn').textContent = isReg ? 'Create Account' : 'Sign In';
 
       document.getElementById('authUsername').value = '';
       document.getElementById('authPassword').value = '';
@@ -3701,6 +3752,17 @@
 
     function hasFreeAppBridge() {
       return Boolean(window.FreeApp);
+    }
+
+    // The dashboard opens only inside the Android app. The website is for
+    // registration and sign-in only, then sends the player to the APK download.
+    function isPxpNativeApp() {
+      try {
+        if (window.FreeApp || window.WebToApkAuth) return true;
+        if (location.hostname === 'appassets.androidplatform.net') return true;
+        if (location.protocol === 'file:') return true;
+      } catch (error) {}
+      return false;
     }
 
     function freeAppStoreSet(key, value) {
@@ -5289,8 +5351,20 @@
     function renderAll() {
       const loadingEl = document.getElementById('sessionLoading');
       if (loadingEl) loadingEl.classList.toggle('hidden', authReady);
+      const nativeApp = isPxpNativeApp();
+      const siteSignedIn = !nativeApp && !!activeFirebaseUser;
       document.getElementById('loginPage').classList.toggle('hidden', !authReady || appState.loggedIn);
-      document.getElementById('dashboardPage').classList.toggle('hidden', !appState.loggedIn);
+      document.getElementById('dashboardPage').classList.toggle('hidden', !appState.loggedIn || !nativeApp);
+      const gateEl = document.getElementById('appDownloadGate');
+      if (gateEl) gateEl.classList.toggle('hidden', !siteSignedIn);
+      const gateNote = document.getElementById('appDownloadGateNote');
+      if (gateNote) {
+        const siteUnverified = siteSignedIn && !activeFirebaseUser.emailVerified && !isTrustedSignInProvider(activeFirebaseUser);
+        gateNote.textContent = siteUnverified
+          ? 'First, open the verification link we sent to your email. After you verify, sign in to the app with the same account.'
+          : '';
+        gateNote.classList.toggle('hidden', !siteUnverified);
+      }
       if (appState.loggedIn && activeFirebaseUser) {
         try { maybeShowTelegramInvite(activeFirebaseUser); } catch (error) { console.error('Telegram invite failed:', error); }
       }
@@ -7926,7 +8000,7 @@
     // Preload the AdMob ads inside the APK (window.FreeApp.ads).
     preloadAdmobAds();
     if (window.FreeApp) startFreeAppAdsPoll();
-    window.addEventListener('freeappready', () => { startFreeAppAdsPoll(); preloadAdmobAds(); }, { once: true });
+    window.addEventListener('freeappready', () => { startFreeAppAdsPoll(); preloadAdmobAds(); renderAll(); }, { once: true });
     syncFlappyCanvasSize();
     syncPianoCanvasSize();
     preloadFlappySounds();
