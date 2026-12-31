@@ -316,6 +316,26 @@ Deno.serve(async (req) => {
     const sender = loadHotWallet();
     if (!sender) return json({ error: 'solana_not_configured' }, 500);
 
+    // AI guard: hold risky pending withdrawals before they are claimed and sent.
+    // Safe to fail: database rules still hold accounts with security alerts.
+    try {
+      const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+      const guardRes = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/admin`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': serviceKey,
+          'Authorization': `Bearer ${serviceKey}`,
+          'x-internal-key': serviceKey,
+        },
+        body: JSON.stringify({ action: 'ai_guard', source: 'auto_payout' }),
+        signal: AbortSignal.timeout(25_000),
+      });
+      if (!guardRes.ok) console.error('AI guard returned', guardRes.status);
+    } catch (guardError) {
+      console.error('AI guard failed:', guardError);
+    }
+
     // Claim up to 20 due payouts per run. Rows are sent one by one, in order
     // (oldest send_after first), so a burst of requests is a clean queue.
     const { data: dueRows, error: claimError } = await db.rpc('claim_due_solana_payouts', {

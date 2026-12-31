@@ -301,10 +301,11 @@
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3">
         <div>
           <h2 class="font-editorial text-xl font-bold text-white">AI Assistant</h2>
-          <p class="text-xs text-slate-400">The AI reads the live data above and reports suspicious activity. Ask it anything about the platform.</p>
+          <p class="text-xs text-slate-400">The AI reads the live data, reports suspicious activity, and holds risky pending withdrawals for your review. You can also ask it to hold a withdrawal.</p>
         </div>
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
           <button id="aiReportBtn" type="button" onclick="requestAiReport()" class="btn-obsidian px-3 py-2 text-xs">Report now</button>
+          <button id="aiHoldBtn" type="button" onclick="runAiGuard(true)" class="btn-obsidian px-3 py-2 text-xs">Hold risky withdrawals</button>
           <button type="button" onclick="clearAiChat()" class="btn-obsidian px-3 py-2 text-xs">Clear chat</button>
         </div>
       </div>
@@ -606,6 +607,7 @@
     let aiChatBusy = false;
     let aiChatError = '';
     let aiReportRequested = false;
+    let aiGuardBusy = false;
     const AI_CHAT_KEY = 'pxpAdminAiChatV1';
     const AI_HISTORY_LIMIT = 12;
 
@@ -932,6 +934,17 @@
       refreshBtn.textContent = 'Loading...';
 
       try {
+        // AI guard: hold risky pending withdrawals before the payout worker sends them.
+        try {
+          const guard = await adminRequest('ai_guard');
+          const held = Array.isArray(guard && guard.held) ? guard.held : [];
+          if (held.length) {
+            showToast(`AI held ${held.length} withdrawal(s) for review.`, 5000);
+          }
+        } catch (guardError) {
+          if (guardError && guardError.message === 'unauthorized') return;
+        }
+
         const data = await adminRequest('overview');
         users = Array.isArray(data.users) ? data.users : [];
         withdrawalRequests = Array.isArray(data.withdrawals) ? data.withdrawals : [];
@@ -1892,6 +1905,34 @@
       if (aiChatBusy || !firebaseAuth.currentUser) return;
       const prompt = 'Give me your latest report now: unread and high security alerts, suspicious accounts, withdrawals waiting for review, open support concerns, and the main numbers.';
       await runAiChat(prompt, silent === true);
+    }
+
+    // Runs the AI withdrawal guard now and shows what it held.
+    async function runAiGuard(manual = false) {
+      if (aiGuardBusy || !firebaseAuth.currentUser) return;
+      aiGuardBusy = true;
+      const btn = document.getElementById('aiHoldBtn');
+      if (btn) btn.disabled = true;
+      try {
+        const data = await adminRequest('ai_guard', { source: 'panel' });
+        const held = Array.isArray(data && data.held) ? data.held : [];
+        if (held.length) {
+          const lines = held.map(h => `${h.email || h.id} - ${formatPhp(h.amountPhp)} (${h.reason})`).join('; ');
+          showToast(`AI held ${held.length} withdrawal(s) for review.`, 6000);
+          aiChatMessages.push({ role: 'model', text: `AI guard held ${held.length} pending withdrawal(s) for review: ${lines}. They will not be sent automatically.`, at: Date.now() });
+          aiChatMessages = aiChatMessages.slice(-30);
+          saveAiChatMessages();
+          renderAiChat();
+          await loadPanelData();
+        } else if (manual) {
+          showToast(data && data.checked ? `AI checked ${data.checked} pending withdrawal(s). Nothing risky found.` : 'No pending auto-payout withdrawals right now.');
+        }
+      } catch (error) {
+        if (manual && error && error.message !== 'unauthorized') showToast('Could not run the AI withdrawal check.');
+      } finally {
+        aiGuardBusy = false;
+        if (btn) btn.disabled = false;
+      }
     }
 
     async function sendAiChat(event) {

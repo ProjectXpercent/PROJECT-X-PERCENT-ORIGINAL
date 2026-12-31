@@ -921,6 +921,7 @@ begin
       from public.withdrawals w
      where w.asset = 'SOL'
        and w.status = 'pending'
+       and coalesce(w.manual_review, false) = false
        and w.send_after is not null
        and w.send_after <= now()
      order by w.send_after
