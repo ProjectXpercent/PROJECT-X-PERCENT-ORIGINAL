@@ -2009,7 +2009,7 @@
               <button type="button" onclick="startFlappyFromHome()" class="flappy-play-btn">
                 ▶ Play Flappy Bird
               </button>
-              <p class="flappy-hint">Tap the screen or press Space to flap. Each pipe adds ₱0.001 to your balance.</p>
+              <p class="flappy-hint">Tap the screen or press Space to flap. Each pipe adds ₱0.005 to your balance.</p>
             </div>
 
             <div class="flappy-board">
@@ -2280,7 +2280,7 @@
             </div>
             <input id="referralCodeInput" type="hidden" readonly />
             <p id="referralBonusNote" class="text-[10px] text-slate-400 leading-relaxed">
-              Earn ₱2.00 for every successful referral. A referral counts after your invited friend verifies their email.
+              Earn ₱2.00 for every successful referral. A referral counts after your invited friend verifies their email and downloads or signs in to the app.
             </p>
           </div>
 
@@ -2864,8 +2864,12 @@
     const SUPABASE_AUTOPAY_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/auto-payout-solana` : '';
     const SUPABASE_AI_CHAT_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/ai-chat` : '';
     const SUPABASE_SCAM_CHECK_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/scam-check` : '';
-    // Keep this in sync with REWARD_PHP_PER_POINT in supabase/functions/balance/index.ts.
+    // Keep these in sync with supabase/functions/balance/index.ts.
     const REWARD_PHP_PER_POINT = 0.001;
+    const FLAPPY_REWARD_PHP_PER_PIPE = 0.005;
+    function rewardRateForGame(game) {
+      return game === 'flappy' ? FLAPPY_REWARD_PHP_PER_PIPE : REWARD_PHP_PER_POINT;
+    }
     const MAX_REWARD_SCORE = 5000;
     const REFERRAL_BONUS_PHP = 2;
     const PENDING_REF_KEY = 'px_pending_ref_v1';
@@ -2895,8 +2899,8 @@
 
     captureReferralFromUrl();
 
-    // Points of the round in play. They show at once, and the server saves them when the round ends.
-    let liveRewardPreviewPoints = 0;
+    // Reward of the round in play, in pesos. It shows at once, and the server saves the points when the round ends.
+    let liveRewardPreviewPhp = 0;
 
     function supabaseBalanceReady() {
       return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
@@ -2943,11 +2947,25 @@
             'Authorization': `Bearer ${token}`,
             'apikey': SUPABASE_ANON_KEY
           },
-          body: JSON.stringify({ action: 'register', referralCode: pendingRef || null })
+          body: JSON.stringify({
+            action: 'register',
+            referralCode: pendingRef || null,
+            platform: isPxpNativeApp() ? 'app' : 'web'
+          })
         });
         if (response.ok && pendingRef) clearPendingReferralCode();
       } catch (error) {}
     }
+
+    // Tells the server that the player tapped the APK download. A referral is
+    // paid only after this or an app sign-in, and after email verification.
+    function markAppDownload() {
+      if (!supabaseBalanceReady() || !activeFirebaseUser) return;
+      supabaseBalanceRequest('app_download').catch(() => {});
+    }
+
+    const appDownloadBtn = document.getElementById('appDownloadBtn');
+    if (appDownloadBtn) appDownloadBtn.addEventListener('click', markAppDownload);
 
     // Last known balance, kept per account so a reload never flashes ₱0.
     const BALANCE_CACHE_KEY = 'px_balance_cache_v1';
@@ -3044,13 +3062,13 @@
       return 'r-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 14) + Math.random().toString(36).slice(2, 14);
     }
 
-    // Points still in the queue for the signed-in player, shown on screen so
+    // Reward still in the queue for the signed-in player, shown on screen so
     // they do not look lost while the connection is down.
-    function pendingRewardPointsForActiveUser() {
+    function pendingRewardPhpForActiveUser() {
       if (!activeFirebaseUser) return 0;
       return readPendingRewards()
         .filter(item => item.uid === activeFirebaseUser.uid)
-        .reduce((sum, item) => sum + (Number(item.points) || 0), 0);
+        .reduce((sum, item) => sum + (Number(item.points) || 0) * rewardRateForGame(item.game), 0);
     }
 
     function scheduleRewardFlush() {
@@ -3107,7 +3125,7 @@
           updateBalanceDisplays();
           writeCachedBalance(item.uid, appState.balancePhp);
           if (data.credited !== false && showNotice) {
-            showToast(`+${formatMicroBalance(item.points * REWARD_PHP_PER_POINT)} added to balance`);
+            showToast(`+${formatMicroBalance(item.points * rewardRateForGame(item.game))} added to balance`);
           }
           if (item.game === 'flappy') {
             if (Number.isFinite(Number(data.flappyBest)) && Number(data.flappyBest) > (appState.flappyBest || 0)) {
@@ -3142,7 +3160,7 @@
       list.push(item);
       writePendingRewards(list);
       // The points now live in the queue, so the live preview stops.
-      liveRewardPreviewPoints = 0;
+      liveRewardPreviewPhp = 0;
       updateBalanceDisplays();
       const sent = await sendPendingReward(item, true);
       if (!sent) {
@@ -3382,8 +3400,8 @@
       },
       {
         match: /\b(referral|refer|refrel|invite|invitation|imbita|imbitasyon)\b/i,
-        tl: 'Buksan ang Referrals tab at ibahagi ang referral link mo. Makakakuha ka ng ₱2.00 (o katumbas na USD) kapag nag-sign up at nag-verify ng email ang inimbitahan mo.',
-        en: 'Open the Referrals tab and share your referral link. You earn ₱2.00 (or its USD equivalent) when your invitee signs up and verifies their email.'
+        tl: 'Buksan ang Referrals tab at ibahagi ang referral link mo. Makakakuha ka ng ₱2.00 (o katumbas na USD) kapag nag-sign up, nag-verify ng email, at nag-download o nag-sign in sa app ang inimbitahan mo.',
+        en: 'Open the Referrals tab and share your referral link. You earn ₱2.00 (or its USD equivalent) when your invitee signs up, verifies their email, and downloads or signs in to the app.'
       },
       {
         match: /\b(install|pwa|home screen|android|iphone|ios|download|apk)\b/i,
@@ -3630,7 +3648,8 @@
 
     function updateBalanceDisplays() {
       const shownBalance = appState.balancePhp
-        + (liveRewardPreviewPoints + pendingRewardPointsForActiveUser()) * REWARD_PHP_PER_POINT;
+        + liveRewardPreviewPhp
+        + pendingRewardPhpForActiveUser();
       const formattedBalance = formatMicroBalance(shownBalance);
       document.getElementById('balanceDisplay').textContent = formattedBalance;
       document.getElementById('gameBalanceDisplay').textContent = formattedBalance;
@@ -3641,38 +3660,39 @@
       document.getElementById('modalBalanceText').textContent = formattedBalance;
     }
 
-    // Shows one point of the running round right away, before the server saves it.
-    function previewRewardPoint(points = 1) {
+    // Shows the reward of one score in the running round right away, before the server saves it.
+    function previewRewardPoint(points = 1, game = appState.activeGame) {
       if (!appState.loggedIn || !supabaseBalanceReady()) return;
-      liveRewardPreviewPoints += points;
+      const amount = points * rewardRateForGame(game);
+      liveRewardPreviewPhp += amount;
       updateBalanceDisplays();
-      bumpBalanceDisplay();
+      bumpBalanceDisplay(amount);
     }
 
     function clearRewardPreview() {
-      liveRewardPreviewPoints = 0;
+      liveRewardPreviewPhp = 0;
       updateBalanceDisplays();
     }
 
-    function bumpBalanceDisplay() {
+    function bumpBalanceDisplay(amount = REWARD_PHP_PER_POINT) {
       ['balanceDisplay', 'gameBalanceDisplay', 'flappyBalanceDisplay', 'flappyGameBalanceDisplay'].forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
         el.classList.remove('balance-bump');
         void el.offsetWidth;
         el.classList.add('balance-bump');
-        showRewardFloat(el);
+        showRewardFloat(el, amount);
       });
     }
 
-    // Large "+₱0.001" pill that pops under the balance each time a point lands.
-    function showRewardFloat(el) {
+    // Large reward pill ("+₱0.001" or "+₱0.005") that pops under the balance each time a point lands.
+    function showRewardFloat(el, amount = REWARD_PHP_PER_POINT) {
       if (!el || !el.getBoundingClientRect) return;
       const rect = el.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       const chip = document.createElement('div');
       chip.className = 'reward-float';
-      chip.textContent = `+${formatMicroBalance(REWARD_PHP_PER_POINT)}`;
+      chip.textContent = `+${formatMicroBalance(amount)}`;
       chip.style.left = `${rect.left + rect.width / 2}px`;
       chip.style.top = `${rect.bottom + 4}px`;
       document.body.appendChild(chip);
@@ -4816,11 +4836,11 @@
 
       const note = document.getElementById('referralBonusNote');
       if (note) {
-        note.textContent = `Earn ${referralBonusText(REFERRAL_BONUS_PHP)} for every successful referral. A referral counts after your invited friend verifies their email.`;
+        note.textContent = `Earn ${referralBonusText(REFERRAL_BONUS_PHP)} for every successful referral. A referral counts after your invited friend verifies their email and downloads or signs in to the app.`;
       }
 
       if (!referralState.items.length) {
-        list.innerHTML = `<div class="py-3 text-slate-400">No referrals yet. Share your link to earn ${referralBonusText(REFERRAL_BONUS_PHP)} per verified sign-up.</div>`;
+        list.innerHTML = `<div class="py-3 text-slate-400">No referrals yet. Share your link to earn ${referralBonusText(REFERRAL_BONUS_PHP)} per verified sign-up that downloads or opens the app.</div>`;
         return;
       }
 
@@ -4831,7 +4851,7 @@
         const bonus = Number(item.bonus_php || REFERRAL_BONUS_PHP);
         const statusHtml = ok
           ? `<span class="text-emerald-400 font-semibold">Active · +${escapeHtml(referralBonusText(bonus))}</span>`
-          : '<span class="text-slate-400">Invited</span>';
+          : '<span class="text-slate-400">Waiting for app</span>';
         return `<div class="py-2.5 flex items-center justify-between gap-2"><span class="text-slate-200 font-medium truncate">${escapeHtml(name)}</span>${statusHtml}</div>`;
       }).join('');
     }
@@ -6893,13 +6913,13 @@
           p.scored = true;
           flappyScore += 1;
           document.getElementById('pipeScoreDisplay').textContent = String(flappyScore);
-          previewRewardPoint(1);
+          previewRewardPoint(1, 'flappy');
           if (flappyScore > (appState.flappyBest || 0)) {
             appState.flappyBest = flappyScore;
           }
           saveAppState(false);
           playFlappySound('score');
-          flappyPopups.push({ text: `+${formatMicroBalance(REWARD_PHP_PER_POINT)}`, x: Math.max(48, bird.x), y: bird.y - 14, alpha: 1 });
+          flappyPopups.push({ text: `+${formatMicroBalance(FLAPPY_REWARD_PHP_PER_PIPE)}`, x: Math.max(48, bird.x), y: bird.y - 14, alpha: 1 });
         }
 
         const padX = 6;
@@ -7488,7 +7508,7 @@
       pianoScore += 1;
       pianoCombo += 1;
       document.getElementById('pianoScoreDisplay').textContent = String(pianoScore);
-      previewRewardPoint(1);
+      previewRewardPoint(1, 'piano');
 
       if (pianoScore > (appState.pianoBest || 0)) {
         appState.pianoBest = pianoScore;
@@ -7977,7 +7997,7 @@
       if (!user) {
         clearTimeout(profileSyncTimer);
         clearCachedBalance();
-        liveRewardPreviewPoints = 0;
+        liveRewardPreviewPhp = 0;
         telegramInviteShownForUid = '';
         referralState = { code: '', link: '', items: [] };
         appState = createDefaultState();

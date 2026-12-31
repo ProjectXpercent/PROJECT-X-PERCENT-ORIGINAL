@@ -172,7 +172,7 @@ How the limits and safety work:
 ### Referrals
 - Each player gets one unique referral code. The Referrals tab copies a real link like `.../index.html?ref=PX1234ABCD`.
 - When a new account signs up through that link, the referrer is saved on the new account. The bonus is paid only after the invited account verifies its email.
-- A successful referral pays the referrer **₱2.00**, once per invited account.
+- A successful referral pays the referrer **₱2.00**, once per invited account, after the invited account verifies its email and the system records an app download or app sign-in.
 - Run `supabase/schema.sql` again in **SQL Editor** after this update. It adds the `referrals` table, the referral columns and `ensure_referral_code`.
 - Deploy the `balance` function again so it accepts `referralCode` and answers the `referrals` action:
 
