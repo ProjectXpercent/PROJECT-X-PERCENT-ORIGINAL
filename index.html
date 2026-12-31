@@ -3126,6 +3126,8 @@
           writeCachedBalance(item.uid, appState.balancePhp);
           if (data.credited !== false && showNotice) {
             showToast(`+${formatMicroBalance(item.points * rewardRateForGame(item.game))} added to balance`);
+          } else if (data.rejected && showNotice) {
+            showToast('Score not accepted. The system checks every score.');
           }
           if (item.game === 'flappy') {
             if (Number.isFinite(Number(data.flappyBest)) && Number(data.flappyBest) > (appState.flappyBest || 0)) {

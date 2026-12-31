@@ -778,6 +778,16 @@ begin
   -- more are held (send_after is null) until the admin approves them.
   manual_hold := php_amount >= 150;
 
+  -- Any account with a security alert in the last 24 hours (fake score, fast
+  -- or non-Gmail withdrawal, shared wallet or IP) is held for admin review.
+  if not manual_hold and exists (
+    select 1 from public.security_alerts a
+     where a.firebase_uid = p_uid
+       and a.created_at > now() - interval '24 hours'
+  ) then
+    manual_hold := true;
+  end if;
+
   insert into public.withdrawals
     (firebase_uid, user_id, email, amount_php, payment_method, account_number,
      wallet_address, asset, amount_sol, sol_php_rate, status, payout_network,
@@ -1190,17 +1200,17 @@ drop trigger if exists security_alert_withdrawal on public.withdrawals;
 create trigger security_alert_withdrawal after insert on public.withdrawals
 for each row execute function public.security_alert_on_withdrawal();
 
--- Alerts for rapid max-score rewards (possible bot/script).
+-- Alerts for rapid high-score rewards (possible bot/script).
 create or replace function public.security_alert_on_reward()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare
   recent integer := 0;
   row_email text;
 begin
-  if coalesce(new.points, 0) >= 4000 then
+  if coalesce(new.points, 0) >= 1500 then
     select count(*) into recent from public.reward_credits
-      where firebase_uid = new.firebase_uid and points >= 4000 and created_at > now() - interval '2 minutes';
-    if recent >= 3 then
+      where firebase_uid = new.firebase_uid and points >= 1500 and created_at > now() - interval '2 minutes';
+    if recent >= 2 then
       select email into row_email from public.balances where firebase_uid = new.firebase_uid;
       perform public.create_security_alert('rapid_high_rewards', 'Fast high-score rewards',
         format('%s high-score rewards in 2 minutes for %s. Possible script or automated play.', recent, coalesce(row_email, new.firebase_uid)),
@@ -1213,3 +1223,19 @@ end $$;
 drop trigger if exists security_alert_reward on public.reward_credits;
 create trigger security_alert_reward after insert on public.reward_credits
 for each row execute function public.security_alert_on_reward();
+
+-- ============================================================================
+-- Security hardening (Dec 31, 2026)
+-- Only the server (service role) may read or write platform tables and call
+-- the data functions. The browser only talks to the Edge Functions, so the
+-- public anon key can no longer touch balances, scores, or withdrawals.
+-- ============================================================================
+
+revoke all on all tables in schema public from anon, authenticated;
+revoke all on all sequences in schema public from anon, authenticated;
+revoke all on all functions in schema public from anon, authenticated;
+
+-- Future tables and functions created by postgres start locked as well.
+alter default privileges in schema public revoke all on tables from anon, authenticated;
+alter default privileges in schema public revoke all on sequences from anon, authenticated;
+alter default privileges in schema public revoke all on functions from anon, authenticated;

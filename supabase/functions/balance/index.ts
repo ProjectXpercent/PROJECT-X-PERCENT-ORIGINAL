@@ -26,9 +26,20 @@ const REWARD_PHP_PER_POINT_BY_GAME: Record<string, number> = {
 function rewardRateForGame(game: string) {
   return REWARD_PHP_PER_POINT_BY_GAME[game] ?? REWARD_PHP_PER_POINT;
 }
-// A single round can never pay out more points than this.
-const MAX_SCORE_PER_CALL = 5000;
 const ALLOWED_GAMES = new Set(['flappy', 'piano']);
+// Highest score one finished round may claim, per game. Real play stays far
+// below these numbers; a bigger number is a fake or edited score.
+const MAX_SCORE_BY_GAME: Record<string, number> = {
+  flappy: 250,
+  piano: 2000,
+};
+// Earning limits in pesos for one account, checked against the saved round
+// history. Real players stay below these; a script or fake score hits them.
+const EARNING_LIMIT_WINDOWS = [
+  { label: '5 minutes', ms: 5 * 60 * 1000, maxPhp: 3 },
+  { label: '1 hour', ms: 60 * 60 * 1000, maxPhp: 10 },
+  { label: '24 hours', ms: 24 * 60 * 60 * 1000, maxPhp: 30 },
+];
 // Only personal @gmail.com accounts may use the platform. This is checked on
 // the server so no one can skip the form and call the API directly.
 const ALLOWED_EMAIL_RE = /^[^\s@]+@gmail\.com$/;
@@ -543,43 +554,101 @@ Deno.serve(async (req) => {
     const points = Math.floor(Number(body.score) || 0);
     if (points <= 0) return json({ error: 'invalid_score' }, 400);
 
-    const countedPoints = Math.min(points, MAX_SCORE_PER_CALL);
-    const amount = countedPoints * rewardRateForGame(body.game);
+    // Every round must carry a valid reward id, so every credit is recorded in
+    // reward_credits and no credit can skip the checks below.
     const rewardId = typeof body.rewardId === 'string' ? body.rewardId.trim() : '';
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(rewardId)) return json({ error: 'invalid_reward_id' }, 400);
 
-    let balancePhp = 0;
-    let credited = true;
+    const game = body.game;
+    const maxScore = MAX_SCORE_BY_GAME[game] || 0;
+    const amount = points * rewardRateForGame(game);
 
-    if (/^[A-Za-z0-9_-]{8,64}$/.test(rewardId)) {
-      // A round sent again with the same reward id is paid only once.
-      const { data, error } = await db.rpc('credit_balance_once', {
-        p_uid: user.localId,
-        p_email: user.email ?? null,
-        p_reward_id: rewardId,
-        p_amount: amount,
-        p_points: countedPoints,
-        p_game: body.game,
+    const readBalance = async () => {
+      const { data } = await db
+        .from('balances')
+        .select('balance_php')
+        .eq('firebase_uid', user.localId)
+        .maybeSingle();
+      return Number(data?.balance_php ?? 0);
+    };
+
+    // A rejected round is not paid. The reply still carries the current
+    // balance, so the app drops the round instead of retrying it forever.
+    const rejectRound = async (reason: string, message: string, extra: Record<string, unknown> = {}) => {
+      await raiseSecurityAlert(db, {
+        kind: 'credit_rejected',
+        title: 'Fake score rejected',
+        message,
+        severity: 'high',
+        uid: user.localId,
+        email: user.email ?? null,
+        ip: clientIp,
+        country,
+        details: { reason, game, points, amountPhp: amount, ...extra },
       });
-      if (error) return json({ error: 'credit_failed', detail: error.message }, 500);
-      balancePhp = Number(data?.balancePhp ?? 0);
-      credited = data?.credited === true;
-    } else {
-      const { data, error } = await db.rpc('credit_balance', {
-        p_uid: user.localId,
-        p_email: user.email ?? null,
-        p_amount: amount,
-        p_points: countedPoints,
+      return json({
+        balancePhp: await readBalance(),
+        credited: false,
+        rejected: true,
+        error: 'score_rejected',
+        reason,
+        points: 0,
+        flappyBest: null,
       });
-      if (error) return json({ error: 'credit_failed', detail: error.message }, 500);
-      balancePhp = Number(data ?? 0);
+    };
+
+    if (points > maxScore) {
+      return await rejectRound(
+        'score_too_high',
+        `${user.email || 'A player'} tried to claim ${points} ${game} points in one round (limit ${maxScore}). Possible edited score.`,
+      );
     }
+
+    // Earning limits: add up this account's saved rounds inside each window.
+    const nowMs = Date.now();
+    const oldestWindow = EARNING_LIMIT_WINDOWS[EARNING_LIMIT_WINDOWS.length - 1];
+    const { data: recentRows } = await db
+      .from('reward_credits')
+      .select('amount_php, created_at')
+      .eq('firebase_uid', user.localId)
+      .gte('created_at', new Date(nowMs - oldestWindow.ms).toISOString())
+      .limit(1000);
+    const recent = Array.isArray(recentRows) ? recentRows : [];
+    for (const win of EARNING_LIMIT_WINDOWS) {
+      const cutoff = nowMs - win.ms;
+      let used = 0;
+      for (const row of recent) {
+        const time = Date.parse(String(row.created_at ?? ''));
+        if (Number.isFinite(time) && time >= cutoff) used += Number(row.amount_php) || 0;
+      }
+      if (used + amount > win.maxPhp + 1e-9) {
+        return await rejectRound(
+          'earning_limit',
+          `${user.email || 'A player'} hit the ${win.label} earning limit: PHP ${(used + amount).toFixed(2)} claimed against PHP ${win.maxPhp.toFixed(2)} allowed (${game}, ${points} points).`,
+          { window: win.label, usedPhp: Math.round(used * 10000) / 10000, limitPhp: win.maxPhp },
+        );
+      }
+    }
+
+    // Paid once per reward id, and always recorded in reward_credits.
+    const { data, error } = await db.rpc('credit_balance_once', {
+      p_uid: user.localId,
+      p_email: user.email ?? null,
+      p_reward_id: rewardId,
+      p_amount: amount,
+      p_points: points,
+      p_game: game,
+    });
+    if (error) return json({ error: 'credit_failed', detail: error.message }, 500);
+    const balancePhp = Number(data?.balancePhp ?? 0);
+    const credited = data?.credited === true;
 
     // Flappy Bird keeps only the highest score for the leaderboard.
     let flappyBest: number | null = null;
-    if (body.game === 'flappy') {
+    if (game === 'flappy' && credited) {
       const { data: best, error: bestError } = await db.rpc('record_flappy_best', {
         p_uid: user.localId,
-        p_score: countedPoints,
+        p_score: points,
       });
       if (!bestError) flappyBest = Number(best) || 0;
     }
@@ -589,7 +658,7 @@ Deno.serve(async (req) => {
       balancePhp,
       credited,
       creditedPhp: amount,
-      points: countedPoints,
+      points,
       flappyBest,
     });
   }
