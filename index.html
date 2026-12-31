@@ -1176,7 +1176,8 @@
 
     /* Floating chat + Telegram buttons, side by side inside the phone shell */
     .portrait-shell:not(.game-mode) #dashboardPage,
-    .portrait-shell:not(.game-mode) #loginPage {
+    .portrait-shell:not(.game-mode) #loginPage,
+    .portrait-shell:not(.game-mode) #appDownloadGate {
       padding-bottom: 86px;
     }
 
@@ -1708,8 +1709,8 @@
           play games, complete tasks, see your referrals, and request withdrawals.
         </p>
 
-        <button type="button" onclick="logoutUser()" class="w-full py-1.5 text-[10px] text-slate-400 underline">
-          Sign out / Use another account
+        <button type="button" onclick="logoutUser()" class="btn-obsidian w-full py-2.5 text-xs">
+          Sign Out / Use Another Account
         </button>
       </div>
     </section>
@@ -2502,6 +2503,31 @@
     };
     // This account opens the admin panel instead of the player dashboard.
     const ADMIN_EMAIL = 'apostolicjoemerlucero22@gmail.com';
+    const ALLOWED_EMAIL_RE = /^[^\s@]+@gmail\.com$/;
+
+    function isAllowedEmail(email) {
+      return ALLOWED_EMAIL_RE.test(String(email || '').trim().toLowerCase());
+    }
+
+    // Only @gmail.com accounts may use the platform. Google sign-in and older
+    // accounts skip the register form, so every sign-in is checked here too.
+    function blockDisallowedAccount() {
+      clearAuthBackup();
+      try {
+        if (hasNativeGoogleBridge() && typeof window.WebToApkAuth.signOutGoogle === 'function') {
+          window.WebToApkAuth.signOutGoogle();
+        }
+      } catch (error) {}
+      showToast('Only @gmail.com accounts are allowed. This account was signed out.', 6000);
+      activeFirebaseUser = null;
+      appState = createDefaultState();
+      if (isOutsidePhilippines()) appState.currency = 'USD';
+      document.getElementById('emailVerificationPanel').classList.add('hidden');
+      document.getElementById('authForm').classList.remove('hidden');
+      document.getElementById('authModeSwitcher').classList.remove('hidden');
+      renderAll();
+      try { firebaseAuth.signOut().catch(() => {}); } catch (error) {}
+    }
     firebase.initializeApp(firebaseConfig);
 
     // The app's WebView can lose its own storage when the app closes, which
@@ -2549,9 +2575,17 @@
 
     function clearAuthBackup() {
       try { localStorage.removeItem(AUTH_BACKUP_KEY); } catch (error) {}
+      try { localStorage.removeItem('firebase:authUser:' + firebaseConfig.apiKey + ':[DEFAULT]'); } catch (error) {}
       try {
-        if (window.FreeApp && window.FreeApp.store && typeof window.FreeApp.store.set === 'function') {
-          window.FreeApp.store.set(AUTH_BACKUP_KEY, '');
+        const store = window.FreeApp && window.FreeApp.store;
+        if (store) {
+          if (typeof store.remove === 'function') {
+            try { store.remove(AUTH_BACKUP_KEY); } catch (error) {}
+          }
+          if (typeof store.set === 'function') {
+            try { store.set(AUTH_BACKUP_KEY, ''); } catch (error) {}
+            try { store.set(AUTH_BACKUP_KEY, null); } catch (error) {}
+          }
         }
       } catch (error) {}
     }
@@ -2897,7 +2931,7 @@
     // Puts the account on the admin panel list as soon as it signs in, even
     // before the email is verified. No money moves here.
     async function recordPlatformUser(user) {
-      if (!supabaseBalanceReady() || !user) return;
+      if (!supabaseBalanceReady() || !user || !isAllowedEmail(user.email)) return;
       try {
         const token = await user.getIdToken();
         const pendingRef = readPendingReferralCode();
@@ -3211,6 +3245,7 @@
 
     async function activateFirebaseSession(user) {
       if (!activeFirebaseUser || activeFirebaseUser.uid !== user.uid) return false;
+      if (!isAllowedEmail(user.email)) return false;
 
       const initialReferralCode = referralCodeForUid(user.uid);
       referralState = { code: initialReferralCode, link: buildReferralLink(initialReferralCode), items: [] };
@@ -3671,11 +3706,12 @@
         return;
       }
 
+      if (!isAllowedEmail(email)) {
+        showToast('Use a @gmail.com email address.');
+        return;
+      }
+
       if (authMode === 'register') {
-        if (!/^[^\s@]+@gmail\.com$/.test(email)) {
-          showToast('Use a @gmail.com email address to register.');
-          return;
-        }
         if (password.length < 6) {
           showToast('Use a password with at least 6 characters.');
           return;
@@ -4396,14 +4432,16 @@
     }
 
     async function logoutUser() {
-      flappyRunning = false;
-      pianoRunning = false;
-      flappyLives = FLAPPY_MAX_LIVES;
-      updateFlappyLivesDisplay();
-      stopBackingMelodyLoop();
-      resetBackingTrackToStart();
-      flappyPrevTime = null;
-      pianoPrevTime = null;
+      try {
+        flappyRunning = false;
+        pianoRunning = false;
+        flappyLives = FLAPPY_MAX_LIVES;
+        updateFlappyLivesDisplay();
+        stopBackingMelodyLoop();
+        resetBackingTrackToStart();
+        flappyPrevTime = null;
+        pianoPrevTime = null;
+      } catch (error) {}
       try {
         await firebaseAuth.signOut();
         clearAuthBackup();
@@ -4415,6 +4453,23 @@
         showToast('Signed out.');
       } catch (error) {
         showToast(authErrorMessage(error));
+      }
+      // Go back to the login screen even if Firebase does not send a sign-out event.
+      if (!firebaseAuth.currentUser) {
+        try { clearAuthBackup(); } catch (error) {}
+        try { clearTimeout(profileSyncTimer); } catch (error) {}
+        try { clearCachedBalance(); } catch (error) {}
+        try { stopNotifPolling(); } catch (error) {}
+        activeFirebaseUser = null;
+        liveRewardPreviewPoints = 0;
+        telegramInviteShownForUid = '';
+        referralState = { code: '', link: '', items: [] };
+        appState = createDefaultState();
+        if (isOutsidePhilippines()) appState.currency = 'USD';
+        document.getElementById('emailVerificationPanel').classList.add('hidden');
+        document.getElementById('authForm').classList.remove('hidden');
+        document.getElementById('authModeSwitcher').classList.remove('hidden');
+        renderAll();
       }
     }
 
@@ -5229,6 +5284,10 @@
       event.preventDefault();
       if (!activeFirebaseUser || !SUPABASE_WITHDRAW_URL) {
         showToast('Sign in first.');
+        return;
+      }
+      if (!isAllowedEmail(activeFirebaseUser.email)) {
+        showToast('Use a @gmail.com email address.');
         return;
       }
 
@@ -7910,6 +7969,10 @@
     firebaseAuth.onAuthStateChanged(async user => {
       authReady = true;
       activeFirebaseUser = user;
+      if (user && !isAllowedEmail(user.email)) {
+        blockDisallowedAccount();
+        return;
+      }
       if (user) saveAuthBackup(user);
       if (!user) {
         clearTimeout(profileSyncTimer);

@@ -21,6 +21,13 @@ const REWARD_PHP_PER_POINT = 0.001;
 // A single round can never pay out more points than this.
 const MAX_SCORE_PER_CALL = 5000;
 const ALLOWED_GAMES = new Set(['flappy', 'piano']);
+// Only personal @gmail.com accounts may use the platform. This is checked on
+// the server so no one can skip the form and call the API directly.
+const ALLOWED_EMAIL_RE = /^[^\s@]+@gmail\.com$/;
+
+function isAllowedEmail(email: string | null | undefined): boolean {
+  return ALLOWED_EMAIL_RE.test(String(email || '').trim().toLowerCase());
+}
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -58,6 +65,7 @@ Deno.serve(async (req) => {
 
   const user = await verifyFirebaseToken(idToken, firebaseApiKey);
   if (!user) return json({ error: 'unauthorized' }, 401);
+  if (!isAllowedEmail(user.email)) return json({ error: 'email_not_allowed' }, 403);
 
   const db = createClient(
     Deno.env.get('SUPABASE_URL')!,

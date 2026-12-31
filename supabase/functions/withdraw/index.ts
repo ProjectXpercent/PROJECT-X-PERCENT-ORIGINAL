@@ -24,6 +24,12 @@ const ALLOWED_METHODS = new Set(['GCash', 'Maya', 'Bank Transfer', SOL_METHOD]);
 const MIN_WITHDRAWAL_PHP = 5;
 // A Solana wallet address is 32 to 44 base58 characters.
 const SOL_ADDRESS_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+// Only personal @gmail.com accounts may use the platform.
+const ALLOWED_EMAIL_RE = /^[^\s@]+@gmail\.com$/;
+
+function isAllowedEmail(email: string | null | undefined): boolean {
+  return ALLOWED_EMAIL_RE.test(String(email || '').trim().toLowerCase());
+}
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -116,6 +122,7 @@ Deno.serve(async (req) => {
 
   const user = await verifyFirebaseToken(idToken, firebaseApiKey);
   if (!user) return json({ error: 'unauthorized' }, 401);
+  if (!isAllowedEmail(user.email)) return json({ error: 'email_not_allowed' }, 403);
 
   const db = createClient(
     Deno.env.get('SUPABASE_URL')!,

@@ -48,6 +48,12 @@ const MIN_WITHDRAWAL_PHP = 5;
 // Payouts of this size or more are held for admin review.
 const MANUAL_REVIEW_PHP = 150;
 const SOL_ADDRESS_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+// Only personal @gmail.com accounts may use the platform.
+const ALLOWED_EMAIL_RE = /^[^\s@]+@gmail\.com$/;
+
+function isAllowedEmail(email: string | null | undefined): boolean {
+  return ALLOWED_EMAIL_RE.test(String(email || '').trim().toLowerCase());
+}
 const B58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
 type DueRow = {
@@ -268,6 +274,8 @@ Deno.serve(async (req) => {
       const withdrawalId = String(row.id || '');
       if (!withdrawalId) continue;
       try {
+        // Do not pay a withdrawal that belongs to a non-@gmail.com account.
+        if (!isAllowedEmail(row.email)) throw new Error('email_not_allowed');
         const wallet = String(row.wallet_address || '').trim();
         if (!SOL_ADDRESS_RE.test(wallet)) throw new Error('invalid_wallet');
         const amountSol = Number(row.amount_sol);
@@ -334,6 +342,7 @@ Deno.serve(async (req) => {
 
   const user = await verifyFirebaseToken(idToken, firebaseApiKey);
   if (!user) return json({ error: 'unauthorized' }, 401);
+  if (!isAllowedEmail(user.email)) return json({ error: 'email_not_allowed' }, 403);
 
   const wallet = String(body.walletAddress || '').trim();
   if (!SOL_ADDRESS_RE.test(wallet)) return json({ error: 'invalid_wallet' }, 400);

@@ -306,6 +306,14 @@ Deno.serve(async (req) => {
       return json({ error: 'invalid_decision' }, 400);
     }
 
+    // Never approve a withdrawal for an account that is not @gmail.com.
+    if (decision === 'Success') {
+      const { data: row } = await db.from('withdrawals').select('email').eq('id', id).maybeSingle();
+      if (row && !/^[^\s@]+@gmail\.com$/.test(String(row.email || '').trim().toLowerCase())) {
+        return json({ error: 'email_not_allowed' }, 403);
+      }
+    }
+
     const { error } = await db.rpc('review_withdrawal', {
       p_id: id,
       p_status: decision,
