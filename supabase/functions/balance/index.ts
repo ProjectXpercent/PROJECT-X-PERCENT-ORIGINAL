@@ -37,6 +37,76 @@ function isAllowedEmail(email: string | null | undefined): boolean {
   return ALLOWED_EMAIL_RE.test(String(email || '').trim().toLowerCase());
 }
 
+// ---- Access logging (IP + country) and security alerts ----
+const geoCache = new Map<string, { country: string; at: number }>();
+
+function getClientIp(req: Request): string {
+  const forwarded = req.headers.get('x-forwarded-for') || '';
+  const first = forwarded.split(',')[0]?.trim() || '';
+  return first || req.headers.get('cf-connecting-ip')?.trim() || req.headers.get('x-real-ip')?.trim() || '';
+}
+
+function isPrivateIp(ip: string): boolean {
+  const value = ip.trim().toLowerCase();
+  if (!value) return true;
+  if (value === '::1' || value === '0:0:0:0:0:0:0:1') return true;
+  if (value.startsWith('127.') || value.startsWith('10.') || value.startsWith('192.168.') || value.startsWith('169.254.')) return true;
+  if (value.startsWith('::ffff:127.') || value.startsWith('::ffff:10.') || value.startsWith('::ffff:192.168.')) return true;
+  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(value)) return true;
+  return false;
+}
+
+async function lookupCountry(ip: string): Promise<string> {
+  if (!ip || !/^[0-9a-fA-F:.]+$/.test(ip) || isPrivateIp(ip)) return '';
+  const cached = geoCache.get(ip);
+  if (cached && Date.now() - cached.at < 30 * 60 * 1000) return cached.country;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    const res = await fetch(`https://ipwho.is/${encodeURIComponent(ip)}?fields=country_code,success`, { signal: controller.signal });
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = await res.json();
+      const country = data && data.success !== false && typeof data.country_code === 'string' ? data.country_code.toUpperCase() : '';
+      geoCache.set(ip, { country, at: Date.now() });
+      return country;
+    }
+  } catch (_error) {}
+  geoCache.set(ip, { country: '', at: Date.now() - 25 * 60 * 1000 });
+  return '';
+}
+
+// deno-lint-ignore no-explicit-any
+async function touchAccess(db: any, uid: string, ip: string, country: string) {
+  if (!ip && !country) return;
+  try {
+    const { error } = await db.rpc('touch_user_access', { p_uid: uid, p_ip: ip || null, p_country: country || null });
+    if (error) console.error('touch_user_access failed:', error.message);
+  } catch (error) {
+    console.error('touch_user_access error:', error);
+  }
+}
+
+// deno-lint-ignore no-explicit-any
+async function raiseSecurityAlert(db: any, alert: { kind: string; title: string; message: string; severity?: string; uid?: string | null; email?: string | null; ip?: string | null; country?: string | null; details?: Record<string, unknown> }) {
+  try {
+    const { error } = await db.rpc('create_security_alert', {
+      p_kind: alert.kind,
+      p_title: alert.title,
+      p_message: alert.message,
+      p_uid: alert.uid ?? null,
+      p_email: alert.email ?? null,
+      p_ip: alert.ip ?? null,
+      p_country: alert.country ?? null,
+      p_details: alert.details ?? {},
+      p_severity: alert.severity ?? 'warning',
+    });
+    if (error) console.error('create_security_alert failed:', error.message);
+  } catch (error) {
+    console.error('create_security_alert error:', error);
+  }
+}
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -85,7 +155,6 @@ Deno.serve(async (req) => {
 
   const user = await verifyFirebaseToken(idToken, firebaseApiKey);
   if (!user) return json({ error: 'unauthorized' }, 401);
-  if (!isAllowedEmail(user.email)) return json({ error: 'email_not_allowed' }, 403);
 
   const db = createClient(
     Deno.env.get('SUPABASE_URL')!,
@@ -97,6 +166,25 @@ Deno.serve(async (req) => {
     body = await req.json();
   } catch (_error) {
     return json({ error: 'invalid_json' }, 400);
+  }
+
+  const clientIp = getClientIp(req);
+  const country = clientIp ? await lookupCountry(clientIp) : '';
+  const email = String(user.email ?? '').trim().toLowerCase();
+
+  if (!isAllowedEmail(email)) {
+    await raiseSecurityAlert(db, {
+      kind: 'non_gmail_account',
+      title: 'Non-Gmail account blocked',
+      message: `${user.email || 'No email'} tried to use the platform (action: ${body.action || 'unknown'}).`,
+      severity: 'high',
+      uid: user.localId,
+      email: user.email ?? null,
+      ip: clientIp,
+      country,
+      details: { action: body.action || null },
+    });
+    return json({ error: 'email_not_allowed' }, 403);
   }
 
   // Makes the account visible in the admin panel as soon as it signs in, even
@@ -117,6 +205,7 @@ Deno.serve(async (req) => {
       });
       if (activityError) console.error('App login mark failed:', activityError.message);
     }
+    await touchAccess(db, user.localId, clientIp, country);
     return json({ ok: true, balancePhp: Number(data ?? 0) });
   }
 
@@ -133,6 +222,7 @@ Deno.serve(async (req) => {
       p_verified: true,
     });
     if (error) return json({ error: 'read_failed', detail: error.message }, 500);
+    await touchAccess(db, user.localId, clientIp, country);
     if (isAppRequest(req, body)) {
       const { error: activityError } = await db.rpc('mark_referral_app_activity', {
         p_uid: user.localId,
@@ -494,6 +584,7 @@ Deno.serve(async (req) => {
       if (!bestError) flappyBest = Number(best) || 0;
     }
 
+    await touchAccess(db, user.localId, clientIp, country);
     return json({
       balancePhp,
       credited,

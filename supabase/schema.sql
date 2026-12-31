@@ -1023,3 +1023,193 @@ create index if not exists support_tickets_account_email_idx
   on public.support_tickets (account_email, created_at desc);
 
 alter table public.support_tickets enable row level security;
+
+
+-- ============================================================================
+-- Access logging (IP + country) and security alerts
+-- Added: captures the IP/country of each player and withdrawal, and raises
+-- alerts in the admin panel for suspicious activity.
+-- ============================================================================
+-- Access logging: IP and country per player + per withdrawal
+alter table public.balances
+  add column if not exists signup_ip text,
+  add column if not exists signup_country text,
+  add column if not exists last_ip text,
+  add column if not exists last_country text;
+
+alter table public.withdrawals
+  add column if not exists ip_address text,
+  add column if not exists country text;
+
+create table if not exists public.security_alerts (
+  id uuid primary key default gen_random_uuid(),
+  kind text not null,
+  severity text not null default 'warning',
+  title text not null,
+  message text not null,
+  firebase_uid text,
+  email text,
+  ip_address text,
+  country text,
+  details jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  read_at timestamptz
+);
+alter table public.security_alerts enable row level security;
+revoke all on table public.security_alerts from anon, authenticated;
+create index if not exists security_alerts_created_idx on public.security_alerts (created_at desc);
+create index if not exists security_alerts_unread_idx on public.security_alerts (read_at) where read_at is null;
+
+create or replace function public.create_security_alert(
+  p_kind text, p_title text, p_message text,
+  p_uid text default null, p_email text default null,
+  p_ip text default null, p_country text default null,
+  p_details jsonb default '{}'::jsonb, p_severity text default 'warning'
+) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare new_id uuid;
+begin
+  if p_kind is null or length(trim(p_kind)) = 0 then return null; end if;
+  -- One alert per kind and account per hour, so a repeated action does not spam.
+  if exists (
+    select 1 from public.security_alerts
+     where kind = p_kind
+       and coalesce(firebase_uid, '') = coalesce(p_uid, '')
+       and created_at > now() - interval '1 hour'
+  ) then
+    return null;
+  end if;
+  insert into public.security_alerts (kind, severity, title, message, firebase_uid, email, ip_address, country, details)
+  values (p_kind, coalesce(nullif(p_severity, ''), 'warning'), coalesce(p_title, 'Security alert'), coalesce(p_message, ''), p_uid, p_email, p_ip, p_country, coalesce(p_details, '{}'::jsonb))
+  returning id into new_id;
+  return new_id;
+end $$;
+revoke all on function public.create_security_alert(text,text,text,text,text,text,text,jsonb,text) from public;
+revoke all on function public.create_security_alert(text,text,text,text,text,text,text,jsonb,text) from anon, authenticated;
+grant execute on function public.create_security_alert(text,text,text,text,text,text,text,jsonb,text) to service_role;
+
+create or replace function public.touch_user_access(p_uid text, p_ip text, p_country text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  clean_ip text := nullif(trim(coalesce(p_ip, '')), '');
+  clean_country text := nullif(upper(trim(coalesce(p_country, ''))), '');
+  others integer := 0;
+  row_email text;
+begin
+  update public.balances
+     set last_ip = coalesce(clean_ip, last_ip),
+         last_country = coalesce(clean_country, last_country),
+         signup_ip = coalesce(signup_ip, clean_ip),
+         signup_country = coalesce(signup_country, clean_country),
+         last_seen_at = now(),
+         updated_at = now()
+   where firebase_uid = p_uid
+   returning email into row_email;
+
+  if clean_ip is not null then
+    select count(distinct firebase_uid) into others
+      from public.balances
+     where last_ip = clean_ip
+       and firebase_uid <> p_uid
+       and updated_at > now() - interval '24 hours';
+    if others >= 3 then
+      perform public.create_security_alert(
+        'shared_ip',
+        'Many accounts share one IP address',
+        format('%s accounts used IP %s in the last 24 hours (latest: %s).', others + 1, clean_ip, coalesce(row_email, p_uid)),
+        p_uid, row_email, clean_ip, clean_country,
+        jsonb_build_object('accounts_on_ip', others + 1),
+        'warning'
+      );
+    end if;
+  end if;
+end $$;
+revoke all on function public.touch_user_access(text,text,text) from public;
+revoke all on function public.touch_user_access(text,text,text) from anon, authenticated;
+grant execute on function public.touch_user_access(text,text,text) to service_role;
+
+-- Alerts for new accounts that are not @gmail.com.
+create or replace function public.security_alert_on_balance_insert()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if lower(coalesce(new.email, '')) !~ '^[^\s@]+@gmail\.com$' then
+    perform public.create_security_alert(
+      'non_gmail_account', 'Non-Gmail account',
+      format('Account %s is not a @gmail.com address.', coalesce(new.email, new.firebase_uid)),
+      new.firebase_uid, new.email, new.signup_ip, new.signup_country,
+      jsonb_build_object('total_points', new.total_points, 'balance_php', new.balance_php), 'high');
+  end if;
+  return new;
+end $$;
+drop trigger if exists security_alert_balance_insert on public.balances;
+create trigger security_alert_balance_insert after insert on public.balances
+for each row execute function public.security_alert_on_balance_insert();
+
+-- Alerts for suspicious withdrawals.
+create or replace function public.security_alert_on_withdrawal()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  b record;
+  wallet_accounts integer := 0;
+  alert_country text;
+begin
+  select email, notifications_read_at, last_ip, last_country
+    into b from public.balances where firebase_uid = new.firebase_uid;
+  alert_country := coalesce(nullif(new.country, ''), b.last_country);
+  if lower(coalesce(b.email, new.email, '')) !~ '^[^\s@]+@gmail\.com$' then
+    perform public.create_security_alert('non_gmail_withdrawal', 'Non-Gmail withdrawal request',
+      format('Withdrawal of ₱%s requested by %s, which is not a @gmail.com address.', new.amount_php, coalesce(b.email, new.email, new.firebase_uid)),
+      new.firebase_uid, coalesce(b.email, new.email), coalesce(new.ip_address, b.last_ip), alert_country,
+      jsonb_build_object('withdrawal_id', new.id, 'amount_php', new.amount_php, 'method', new.payment_method, 'status', new.status), 'high');
+  end if;
+  if b.notifications_read_at is not null and b.notifications_read_at > now() - interval '15 minutes' then
+    perform public.create_security_alert('fast_withdrawal', 'Withdrawal right after signup',
+      format('Withdrawal of ₱%s requested within 15 minutes after the account first appeared (%s).', new.amount_php, coalesce(b.email, new.email, new.firebase_uid)),
+      new.firebase_uid, coalesce(b.email, new.email), coalesce(new.ip_address, b.last_ip), alert_country,
+      jsonb_build_object('withdrawal_id', new.id, 'amount_php', new.amount_php, 'method', new.payment_method, 'status', new.status), 'high');
+  end if;
+  if coalesce(new.amount_php, 0) >= 150 then
+    perform public.create_security_alert('large_withdrawal', 'Large withdrawal request',
+      format('Withdrawal of ₱%s by %s.', new.amount_php, coalesce(b.email, new.email, new.firebase_uid)),
+      new.firebase_uid, coalesce(b.email, new.email), coalesce(new.ip_address, b.last_ip), alert_country,
+      jsonb_build_object('withdrawal_id', new.id, 'amount_php', new.amount_php, 'method', new.payment_method), 'warning');
+  end if;
+  if coalesce(new.wallet_address, '') <> '' then
+    select count(distinct firebase_uid) into wallet_accounts from public.withdrawals
+      where wallet_address = new.wallet_address and firebase_uid <> new.firebase_uid;
+    if wallet_accounts >= 1 then
+      perform public.create_security_alert('shared_wallet', 'Same wallet used by another account',
+        format('Wallet %s was also used by %s other account(s).', new.wallet_address, wallet_accounts),
+        new.firebase_uid, coalesce(b.email, new.email), coalesce(new.ip_address, b.last_ip), alert_country,
+        jsonb_build_object('withdrawal_id', new.id, 'wallet_address', new.wallet_address, 'other_accounts', wallet_accounts), 'high');
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists security_alert_withdrawal on public.withdrawals;
+create trigger security_alert_withdrawal after insert on public.withdrawals
+for each row execute function public.security_alert_on_withdrawal();
+
+-- Alerts for rapid max-score rewards (possible bot/script).
+create or replace function public.security_alert_on_reward()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  recent integer := 0;
+  row_email text;
+begin
+  if coalesce(new.points, 0) >= 4000 then
+    select count(*) into recent from public.reward_credits
+      where firebase_uid = new.firebase_uid and points >= 4000 and created_at > now() - interval '2 minutes';
+    if recent >= 3 then
+      select email into row_email from public.balances where firebase_uid = new.firebase_uid;
+      perform public.create_security_alert('rapid_high_rewards', 'Fast high-score rewards',
+        format('%s high-score rewards in 2 minutes for %s. Possible script or automated play.', recent, coalesce(row_email, new.firebase_uid)),
+        new.firebase_uid, row_email, null, null,
+        jsonb_build_object('recent_rewards', recent, 'game', new.game, 'points', new.points, 'amount_php', new.amount_php), 'high');
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists security_alert_reward on public.reward_credits;
+create trigger security_alert_reward after insert on public.reward_credits
+for each row execute function public.security_alert_on_reward();

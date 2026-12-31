@@ -31,6 +31,26 @@ function isAllowedEmail(email: string | null | undefined): boolean {
   return ALLOWED_EMAIL_RE.test(String(email || '').trim().toLowerCase());
 }
 
+// deno-lint-ignore no-explicit-any
+async function raiseSecurityAlert(db: any, alert: { kind: string; title: string; message: string; severity?: string; uid?: string | null; email?: string | null; ip?: string | null; country?: string | null; details?: Record<string, unknown> }) {
+  try {
+    const { error } = await db.rpc('create_security_alert', {
+      p_kind: alert.kind,
+      p_title: alert.title,
+      p_message: alert.message,
+      p_uid: alert.uid ?? null,
+      p_email: alert.email ?? null,
+      p_ip: alert.ip ?? null,
+      p_country: alert.country ?? null,
+      p_details: alert.details ?? {},
+      p_severity: alert.severity ?? 'warning',
+    });
+    if (error) console.error('create_security_alert failed:', error.message);
+  } catch (error) {
+    console.error('create_security_alert error:', error);
+  }
+}
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -122,7 +142,6 @@ Deno.serve(async (req) => {
 
   const user = await verifyFirebaseToken(idToken, firebaseApiKey);
   if (!user) return json({ error: 'unauthorized' }, 401);
-  if (!isAllowedEmail(user.email)) return json({ error: 'email_not_allowed' }, 403);
 
   const db = createClient(
     Deno.env.get('SUPABASE_URL')!,
@@ -140,6 +159,28 @@ Deno.serve(async (req) => {
   } catch (_error) {
     return json({ error: 'invalid_json' }, 400);
   }
+
+  const ip = clientIp(req);
+  const country = await getRequestCountry(req);
+
+  if (!isAllowedEmail(user.email)) {
+    await raiseSecurityAlert(db, {
+      kind: 'non_gmail_withdrawal',
+      title: 'Non-Gmail withdrawal blocked',
+      message: `${user.email || 'No email'} tried to use the withdrawal service (action: ${body.action || 'unknown'}).`,
+      severity: 'high',
+      uid: user.localId,
+      email: user.email ?? null,
+      ip,
+      country,
+      details: { action: body.action || null },
+    });
+    return json({ error: 'email_not_allowed' }, 403);
+  }
+
+  try {
+    await db.rpc('touch_user_access', { p_uid: user.localId, p_ip: ip || null, p_country: country || null });
+  } catch (_error) {}
 
   // Current SOL price in PHP for the withdraw form.
   if (body.action === 'sol_rate') {
@@ -172,7 +213,6 @@ Deno.serve(async (req) => {
 
     // Outside the Philippines only Solana (SOL) is allowed.
     if (!isSol) {
-      const country = await getRequestCountry(req);
       if (country && country !== 'PH') {
         return json({ error: 'sol_only', country }, 400);
       }
@@ -218,6 +258,12 @@ Deno.serve(async (req) => {
         return json({ error: 'minimum_withdrawal', minimum: MIN_WITHDRAWAL_PHP, solPhpRate: solRate }, 400);
       }
       return json({ error: 'request_failed', detail: message }, 500);
+    }
+
+    if (data) {
+      try {
+        await db.from('withdrawals').update({ ip_address: ip || null, country: country || null }).eq('id', data);
+      } catch (_error) {}
     }
 
     const { data: balanceRow } = await db

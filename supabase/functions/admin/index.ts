@@ -214,15 +214,15 @@ Deno.serve(async (req) => {
   }
 
   if (body.action === 'overview') {
-    const [usersRes, withdrawalsRes, announcementsRes, ticketsRes] = await Promise.all([
+    const [usersRes, withdrawalsRes, announcementsRes, ticketsRes, alertsRes] = await Promise.all([
       db
         .from('balances')
-        .select('firebase_uid, email, balance_php, total_points, flappy_best, flappy_best_at, updated_at')
+        .select('firebase_uid, email, balance_php, total_points, flappy_best, flappy_best_at, updated_at, signup_ip, signup_country, last_ip, last_country')
         .order('updated_at', { ascending: false })
         .limit(1000),
       db
         .from('withdrawals')
-        .select('id, firebase_uid, user_id, email, amount_php, amount_sol, sol_php_rate, fee_sol, fee_php, asset, payment_method, account_number, wallet_address, status, reference_number, admin_note, tx_signature, payout_network, payout_error, send_after, manual_review, created_at, reviewed_at')
+        .select('id, firebase_uid, user_id, email, amount_php, amount_sol, sol_php_rate, fee_sol, fee_php, asset, payment_method, account_number, wallet_address, status, reference_number, admin_note, tx_signature, payout_network, payout_error, send_after, manual_review, created_at, reviewed_at, ip_address, country')
         .order('created_at', { ascending: false })
         .limit(500),
       db
@@ -235,6 +235,11 @@ Deno.serve(async (req) => {
         .select('id, name, email, concern, status, admin_note, created_at, resolved_at')
         .order('created_at', { ascending: false })
         .limit(300),
+      db
+        .from('security_alerts')
+        .select('id, kind, severity, title, message, firebase_uid, email, ip_address, country, details, created_at, read_at')
+        .order('created_at', { ascending: false })
+        .limit(100),
     ]);
 
     if (usersRes.error) return json({ error: 'users_failed', detail: usersRes.error.message }, 500);
@@ -270,16 +275,30 @@ Deno.serve(async (req) => {
       solPhpRate = await getSolPhpRate().catch(() => null);
     }
 
+    const securityAlerts = alertsRes.error ? [] : (alertsRes.data ?? []);
+
     return json({
       users: usersRes.data ?? [],
       withdrawals: withdrawalsRes.data ?? [],
       announcements: announcementsRes.error ? [] : (announcementsRes.data ?? []),
       tickets: ticketsRes.error ? [] : (ticketsRes.data ?? []),
+      securityAlerts,
+      unreadAlerts: securityAlerts.filter((row: { read_at?: string | null }) => !row.read_at).length,
       hotWallet,
       deposits,
       solPhpRate,
       serverTime: new Date().toISOString(),
     });
+  }
+
+  // Marks all security alerts as read in the admin panel.
+  if (body.action === 'mark_alerts_read') {
+    const { error } = await db
+      .from('security_alerts')
+      .update({ read_at: new Date().toISOString() })
+      .is('read_at', null);
+    if (error) return json({ error: 'alerts_failed', detail: error.message }, 500);
+    return json({ ok: true });
   }
 
   // Posts an announcement. Every player sees it in the notification bell.
