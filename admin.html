@@ -296,6 +296,33 @@
       </div>
     </section>
 
+    <!-- 2c. AI Assistant (reports and answers in the admin chatbox) -->
+    <section aria-label="AI Assistant" class="lux-card p-4 space-y-3">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3">
+        <div>
+          <h2 class="font-editorial text-xl font-bold text-white">AI Assistant</h2>
+          <p class="text-xs text-slate-400">The AI reads the live data above and reports suspicious activity. Ask it anything about the platform.</p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="aiReportBtn" type="button" onclick="requestAiReport()" class="btn-obsidian px-3 py-2 text-xs">Report now</button>
+          <button type="button" onclick="clearAiChat()" class="btn-obsidian px-3 py-2 text-xs">Clear chat</button>
+        </div>
+      </div>
+      <div id="aiChatLog" class="space-y-2 text-xs max-h-[400px] overflow-y-auto pr-1">
+        <p class="text-slate-400">The first report appears automatically after the panel loads.</p>
+      </div>
+      <form id="aiChatForm" onsubmit="sendAiChat(event)" class="flex items-end gap-2">
+        <textarea
+          id="aiChatInput"
+          rows="1"
+          maxlength="1000"
+          placeholder="Ask the AI... e.g. Sino ang kahina-hinala ngayon?"
+          class="flex-1 px-3.5 py-2.5 rounded-xl bg-obsidian-950 border border-white/15 focus:border-champagne-300/60 text-xs text-white outline-none resize-none"
+        ></textarea>
+        <button id="aiChatSendBtn" type="submit" class="btn-champagne px-4 py-2.5 text-xs shrink-0">Send</button>
+      </form>
+    </section>
+
     <!-- Workspace Grid: Withdrawal Requests & Platform Users -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
 
@@ -574,6 +601,14 @@
     let adminSigningOut = false;
     const AUTH_BACKUP_KEY = 'pxp_auth_backup_v1';
 
+    // AI Assistant chatbox state (saved in this browser only).
+    let aiChatMessages = [];
+    let aiChatBusy = false;
+    let aiChatError = '';
+    let aiReportRequested = false;
+    const AI_CHAT_KEY = 'pxpAdminAiChatV1';
+    const AI_HISTORY_LIMIT = 12;
+
     // index.html keeps a copy of the Firebase session and restores it on load.
     // Clear that copy on sign-out, or the admin session comes straight back.
     function clearAuthBackup() {
@@ -846,6 +881,7 @@
 
       document.getElementById('adminGate').classList.add('hidden');
       document.getElementById('adminMain').classList.remove('hidden');
+      renderAiChat();
       loadPanelData();
       startAutoRefresh();
     }
@@ -956,6 +992,12 @@
         document.getElementById('lastUpdatedLabel').textContent = `Updated ${new Date().toLocaleTimeString('en-PH')}`;
         loadedOnce = true;
         renderPanel();
+
+        // First AI report on page load.
+        if (!aiReportRequested) {
+          aiReportRequested = true;
+          requestAiReport(true);
+        }
       } catch (error) {
         if (error.message === 'unauthorized') return;
         if (showErrors || !loadedOnce) {
@@ -1778,6 +1820,155 @@
           </button>
         `;
       }).join('') : `<p class="py-8 text-center text-xs text-slate-400">No platform users found.</p>`;
+    }
+
+    // =========================================================================
+    // 8. AI ASSISTANT CHATBOX
+    // =========================================================================
+    function loadAiChatMessages() {
+      try {
+        const raw = localStorage.getItem(AI_CHAT_KEY);
+        const list = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(list)) return [];
+        return list
+          .filter(m => m && (m.role === 'user' || m.role === 'model') && typeof m.text === 'string' && m.text.trim())
+          .slice(-30)
+          .map(m => ({
+            role: m.role,
+            text: String(m.text).slice(0, 6000),
+            hidden: !!m.hidden,
+            at: Number(m.at) || 0
+          }));
+      } catch (error) {
+        return [];
+      }
+    }
+
+    function saveAiChatMessages() {
+      try {
+        localStorage.setItem(AI_CHAT_KEY, JSON.stringify(aiChatMessages.slice(-30)));
+      } catch (error) {}
+    }
+
+    function renderAiChat() {
+      const el = document.getElementById('aiChatLog');
+      if (!el) return;
+      const visible = aiChatMessages.filter(m => !m.hidden);
+      if (!visible.length && !aiChatBusy && !aiChatError) {
+        el.innerHTML = '<p class="text-slate-400">The first report appears automatically after the panel loads.</p>';
+        return;
+      }
+      const bubbles = visible.map(m => {
+        const isUser = m.role === 'user';
+        const when = m.at ? new Date(m.at).toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' }) : '';
+        return `
+          <div class="flex ${isUser ? 'justify-end' : 'justify-start'}">
+            <div class="max-w-[92%] rounded-xl px-3 py-2 border space-y-0.5 ${isUser ? 'bg-champagne-400/10 border-champagne-300/40 text-champagne-200' : 'bg-obsidian-950/90 border-white/10 text-slate-200'}">
+              <div class="text-[9px] font-semibold uppercase tracking-wider ${isUser ? 'text-champagne-300' : 'text-emerald-300'}">${isUser ? 'You' : 'AI Assistant'}${when ? ` &bull; ${escapeHtml(when)}` : ''}</div>
+              <div class="whitespace-pre-wrap" style="overflow-wrap:anywhere;">${escapeHtml(m.text)}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+      const typing = aiChatBusy
+        ? '<div class="flex justify-start"><div class="rounded-xl px-3 py-2 border bg-obsidian-950/90 border-white/10 text-slate-400">AI is checking the latest data...</div></div>'
+        : '';
+      const err = aiChatError
+        ? `<div class="rounded-xl px-3 py-2 border bg-rose-500/10 border-rose-400/45 text-rose-200">${escapeHtml(aiChatError)}</div>`
+        : '';
+      el.innerHTML = bubbles + typing + err;
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function clearAiChat() {
+      if (aiChatBusy) return;
+      aiChatMessages = [];
+      aiChatError = '';
+      saveAiChatMessages();
+      renderAiChat();
+    }
+
+    async function requestAiReport(silent = false) {
+      if (aiChatBusy || !firebaseAuth.currentUser) return;
+      const prompt = 'Give me your latest report now: unread and high security alerts, suspicious accounts, withdrawals waiting for review, open support concerns, and the main numbers.';
+      await runAiChat(prompt, silent === true);
+    }
+
+    async function sendAiChat(event) {
+      if (event) event.preventDefault();
+      if (aiChatBusy || !firebaseAuth.currentUser) return;
+      const input = document.getElementById('aiChatInput');
+      const text = input ? input.value.trim() : '';
+      if (!text) return;
+      if (input) input.value = '';
+      await runAiChat(text, false);
+    }
+
+    async function runAiChat(text, hidden = false) {
+      if (aiChatBusy || !firebaseAuth.currentUser) return;
+      const message = String(text || '').trim().slice(0, 1000);
+      if (!message) return;
+
+      const pending = { role: 'user', text: message, hidden: !!hidden, at: Date.now() };
+      aiChatMessages.push(pending);
+      aiChatMessages = aiChatMessages.slice(-30);
+      saveAiChatMessages();
+      aiChatBusy = true;
+      aiChatError = '';
+      renderAiChat();
+
+      const sendBtn = document.getElementById('aiChatSendBtn');
+      const sendLabel = sendBtn ? sendBtn.textContent : 'Send';
+      if (sendBtn) {
+        sendBtn.disabled = true;
+        sendBtn.textContent = '...';
+      }
+
+      try {
+        const history = aiChatMessages.slice(-AI_HISTORY_LIMIT).map(m => ({ role: m.role, text: m.text }));
+        const data = await adminRequest('ai_chat', { messages: history });
+        const reply = String((data && data.reply) || '').trim();
+        if (!reply) throw new Error('The AI sent an empty reply. Try again.');
+        aiReportRequested = true;
+        aiChatMessages.push({ role: 'model', text: reply.slice(0, 6000), at: Date.now() });
+      } catch (error) {
+        // Remove the failed message so the next try starts clean.
+        const index = aiChatMessages.indexOf(pending);
+        if (index >= 0) aiChatMessages.splice(index, 1);
+        if (!hidden) {
+          const input = document.getElementById('aiChatInput');
+          if (input && !input.value) input.value = message;
+        }
+        if (error && error.message === 'unauthorized') {
+          aiChatError = '';
+        } else if (error && error.code === 'ai_not_configured') {
+          aiChatError = 'AI is not ready on the server. The GEMINI_API_KEY secret is missing.';
+        } else if (error && error.code === 'rate_limited') {
+          aiChatError = 'Too many AI requests. Wait a minute and try again.';
+        } else {
+          aiChatError = (error && error.message) || 'Could not reach the AI. Try again.';
+        }
+      } finally {
+        aiChatBusy = false;
+        saveAiChatMessages();
+        if (sendBtn) {
+          sendBtn.disabled = false;
+          sendBtn.textContent = sendLabel || 'Send';
+        }
+        renderAiChat();
+      }
+    }
+
+    aiChatMessages = loadAiChatMessages();
+    renderAiChat();
+    const aiChatInputEl = document.getElementById('aiChatInput');
+    if (aiChatInputEl) {
+      aiChatInputEl.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && !event.shiftKey) {
+          event.preventDefault();
+          sendAiChat();
+        }
+      });
     }
 
     // Start: follow the same Firebase session as the users panel.
