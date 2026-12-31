@@ -198,6 +198,27 @@ Deno.serve(async (req) => {
     return json({ error: 'email_not_allowed' }, 403);
   }
 
+  // Emails removed from the platform stay blocked on every action.
+  const { data: blockedEmail } = await db
+    .from('blocked_emails')
+    .select('email')
+    .eq('email', email)
+    .maybeSingle();
+  if (blockedEmail) {
+    await raiseSecurityAlert(db, {
+      kind: 'blocked_account',
+      title: 'Blocked email blocked',
+      message: `${user.email || 'No email'} tried to use the platform while blocked (action: ${body.action || 'unknown'}).`,
+      severity: 'high',
+      uid: user.localId,
+      email: user.email ?? null,
+      ip: clientIp,
+      country,
+      details: { action: body.action || null },
+    });
+    return json({ error: 'account_blocked' }, 403);
+  }
+
   // Makes the account visible in the admin panel as soon as it signs in, even
   // before the email is verified. Nothing is paid out here.
   if (body.action === 'register') {

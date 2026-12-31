@@ -1240,3 +1240,390 @@ revoke all on all functions in schema public from anon, authenticated;
 alter default privileges in schema public revoke all on tables from anon, authenticated;
 alter default privileges in schema public revoke all on sequences from anon, authenticated;
 alter default privileges in schema public revoke all on functions from anon, authenticated;
+-- ============================================================================
+-- Blocklist for removed non-Gmail accounts (Dec 31, 2026)
+-- Only @gmail.com accounts are allowed. Listed emails and wallets cannot
+-- register, earn, or withdraw.
+-- ============================================================================
+create table if not exists public.blocked_emails (
+  email text primary key,
+  reason text,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.blocked_wallets (
+  wallet text primary key,
+  reason text,
+  created_at timestamptz not null default now()
+);
+alter table public.blocked_emails enable row level security;
+alter table public.blocked_wallets enable row level security;
+revoke all on public.blocked_emails from anon, authenticated;
+revoke all on public.blocked_wallets from anon, authenticated;
+
+create or replace function public.is_blocked_email(p_email text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select lower(trim(coalesce(p_email, ''))) !~ '^[^\s@]+@gmail\.com$'
+      or exists (
+        select 1 from public.blocked_emails b
+         where b.email = lower(trim(coalesce(p_email, '')))
+      );
+$$;
+
+create or replace function public.is_blocked_wallet(p_wallet text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.blocked_wallets b
+     where b.wallet = trim(coalesce(p_wallet, ''))
+  );
+$$;
+
+revoke all on function public.is_blocked_email(text) from public, anon, authenticated;
+revoke all on function public.is_blocked_wallet(text) from public, anon, authenticated;
+
+create or replace function public.register_platform_user(p_uid text, p_email text, p_verified boolean default false, p_referral_code text default null)
+returns numeric
+language plpgsql security definer set search_path = public as $$
+declare
+  current_balance numeric;
+  existed boolean;
+  referrer_uid text;
+  my_code text;
+begin
+  if public.is_blocked_email(p_email) then
+    raise exception 'account_blocked';
+  end if;
+
+  select exists(select 1 from public.balances where firebase_uid = p_uid) into existed;
+  my_code := 'PX' || upper(substr(md5(p_uid), 1, 8));
+
+  if not existed and p_referral_code is not null and length(trim(p_referral_code)) > 0 then
+    select firebase_uid into referrer_uid
+      from public.balances
+     where referral_code = upper(trim(p_referral_code))
+       and firebase_uid <> p_uid
+     limit 1;
+  end if;
+
+  insert into public.balances (firebase_uid, email, balance_php, total_points, email_verified, welcome_bonus_paid, referral_code, referred_by, last_seen_at, updated_at)
+  values (p_uid, p_email, 0, 0, coalesce(p_verified, false), false, my_code, referrer_uid, now(), now())
+  on conflict (firebase_uid) do update
+    set email = coalesce(excluded.email, public.balances.email),
+        email_verified = public.balances.email_verified or excluded.email_verified,
+        referral_code = coalesce(public.balances.referral_code, excluded.referral_code),
+        last_seen_at = now(),
+        updated_at = now();
+
+  if referrer_uid is not null then
+    insert into public.referrals (referrer_uid, referred_uid, referred_email, bonus_php, status)
+    values (referrer_uid, p_uid, p_email, 2, 'Pending')
+    on conflict (referred_uid) do nothing;
+  end if;
+
+  select balance_php into current_balance
+    from public.balances
+    where firebase_uid = p_uid;
+
+  return coalesce(current_balance, 0);
+end;
+$$;
+
+create or replace function public.grant_welcome_bonus(p_uid text, p_email text, p_verified boolean default true)
+returns numeric
+language plpgsql security definer set search_path = public as $$
+declare
+  current_balance numeric;
+begin
+  if public.is_blocked_email(p_email) then
+    raise exception 'account_blocked';
+  end if;
+
+  insert into public.balances (firebase_uid, email, balance_php, total_points, email_verified, welcome_bonus_paid, referral_code, last_seen_at, updated_at)
+  values (p_uid, p_email, 0, 0, coalesce(p_verified, true), false,
+          'PX' || upper(substr(md5(p_uid), 1, 8)), now(), now())
+  on conflict (firebase_uid) do update
+    set email = coalesce(excluded.email, public.balances.email),
+        email_verified = public.balances.email_verified or excluded.email_verified,
+        referral_code = coalesce(public.balances.referral_code, excluded.referral_code),
+        last_seen_at = now(),
+        updated_at = now();
+
+  perform public.pay_referral_if_eligible(p_uid);
+
+  select balance_php into current_balance
+    from public.balances
+    where firebase_uid = p_uid;
+
+  return coalesce(current_balance, 0);
+end;
+$$;
+
+create or replace function public.credit_balance(p_uid text, p_email text, p_amount numeric, p_points integer)
+returns numeric
+language plpgsql security definer set search_path = public as $$
+declare
+  new_balance numeric;
+begin
+  if public.is_blocked_email(p_email) then
+    raise exception 'account_blocked';
+  end if;
+
+  insert into public.balances (firebase_uid, email, balance_php, total_points, updated_at)
+  values (p_uid, p_email, greatest(p_amount, 0), greatest(p_points, 0), now())
+  on conflict (firebase_uid) do update
+    set balance_php = public.balances.balance_php + greatest(p_amount, 0),
+        total_points = public.balances.total_points + greatest(p_points, 0),
+        email = coalesce(excluded.email, public.balances.email),
+        updated_at = now()
+  returning balance_php into new_balance;
+
+  return new_balance;
+end;
+$$;
+
+create or replace function public.credit_balance_once(p_uid text, p_email text, p_reward_id text, p_amount numeric, p_points integer, p_game text default null)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  inserted_id text;
+  new_balance numeric;
+begin
+  if public.is_blocked_email(p_email) then
+    raise exception 'account_blocked';
+  end if;
+
+  insert into public.reward_credits (reward_id, firebase_uid, game, points, amount_php)
+  values (p_reward_id, p_uid, p_game, greatest(p_points, 0), greatest(p_amount, 0))
+  on conflict (reward_id) do nothing
+  returning reward_id into inserted_id;
+
+  if inserted_id is not null then
+    insert into public.balances (firebase_uid, email, balance_php, total_points, updated_at)
+    values (p_uid, p_email, greatest(p_amount, 0), greatest(p_points, 0), now())
+    on conflict (firebase_uid) do update
+      set balance_php = public.balances.balance_php + greatest(p_amount, 0),
+          total_points = public.balances.total_points + greatest(p_points, 0),
+          email = coalesce(excluded.email, public.balances.email),
+          updated_at = now()
+    returning balance_php into new_balance;
+
+    return jsonb_build_object('balancePhp', new_balance, 'credited', true);
+  end if;
+
+  select balance_php into new_balance from public.balances where firebase_uid = p_uid;
+  return jsonb_build_object('balancePhp', coalesce(new_balance, 0), 'credited', false);
+end;
+$$;
+
+create or replace function public.request_withdrawal(p_uid text, p_email text, p_amount numeric, p_method text, p_account text, p_sol_amount numeric default null, p_sol_php_rate numeric default null)
+returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  new_id uuid;
+  new_balance numeric;
+  wallet text := trim(coalesce(p_account, ''));
+begin
+  if public.is_blocked_email(p_email) then
+    raise exception 'account_blocked';
+  end if;
+  if public.is_blocked_wallet(wallet) then
+    raise exception 'wallet_blocked';
+  end if;
+  if p_amount is null or p_amount < 5 then
+    raise exception 'minimum_withdrawal';
+  end if;
+  if p_method not in ('GCash', 'Maya', 'Bank Transfer', 'Solana (SOL)') then
+    raise exception 'invalid_method';
+  end if;
+  if p_method = 'Solana (SOL)' then
+    if wallet !~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$' then
+      raise exception 'invalid_wallet';
+    end if;
+    if p_sol_amount is null or p_sol_amount <= 0 or p_sol_php_rate is null or p_sol_php_rate <= 0 then
+      raise exception 'invalid_amount';
+    end if;
+  else
+    if length(wallet) < 5 or length(wallet) > 40 then
+      raise exception 'invalid_account';
+    end if;
+  end if;
+
+  update public.balances
+    set balance_php = balance_php - p_amount,
+        updated_at = now()
+    where firebase_uid = p_uid
+      and balance_php >= p_amount
+    returning balance_php into new_balance;
+
+  if new_balance is null then
+    raise exception 'insufficient_balance';
+  end if;
+
+  insert into public.withdrawals
+    (firebase_uid, user_id, email, amount_php, payment_method, account_number,
+     wallet_address, asset, amount_sol, sol_php_rate, payout_network)
+  values
+    (p_uid, p_uid, p_email, p_amount, p_method, wallet,
+     case when p_method = 'Solana (SOL)' then wallet else null end,
+     case when p_method = 'Solana (SOL)' then 'SOL' else 'PHP' end,
+     case when p_method = 'Solana (SOL)' then p_sol_amount else null end,
+     case when p_method = 'Solana (SOL)' then p_sol_php_rate else null end,
+     case when p_method = 'Solana (SOL)' then 'devnet' else null end)
+  returning id into new_id;
+
+  return new_id;
+end;
+$$;
+
+create or replace function public.lock_solana_payout(p_uid text, p_email text, p_wallet text, p_amount_sol numeric, p_sol_php_rate numeric, p_min_php numeric default 5, p_max_tx_sol numeric default null, p_daily_max_sol numeric default null, p_network text default 'devnet')
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  wallet text := trim(coalesce(p_wallet, ''));
+  php_amount numeric;
+  new_balance numeric;
+  new_id uuid;
+  used_sol numeric;
+  day_start timestamptz;
+  manual_hold boolean;
+begin
+  if public.is_blocked_email(p_email) then
+    raise exception 'account_blocked';
+  end if;
+  if public.is_blocked_wallet(wallet) then
+    raise exception 'wallet_blocked';
+  end if;
+  if wallet !~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$' then
+    raise exception 'invalid_wallet';
+  end if;
+  if p_amount_sol is null or p_amount_sol <= 0 then
+    raise exception 'invalid_amount';
+  end if;
+  if p_sol_php_rate is null or p_sol_php_rate <= 0 then
+    raise exception 'rate_unavailable';
+  end if;
+  if p_max_tx_sol is not null and p_max_tx_sol > 0 and p_amount_sol > p_max_tx_sol then
+    raise exception 'max_tx_exceeded';
+  end if;
+
+  php_amount := round(p_amount_sol * p_sol_php_rate, 2);
+  if php_amount < coalesce(p_min_php, 0) then
+    raise exception 'minimum_withdrawal';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('sol_payout:' || p_uid));
+
+  if p_daily_max_sol is not null and p_daily_max_sol > 0 then
+    day_start := date_trunc('day', now() at time zone 'Asia/Manila') at time zone 'Asia/Manila';
+    select coalesce(sum(amount_sol), 0) into used_sol
+      from public.withdrawals
+     where asset = 'SOL'
+       and firebase_uid = p_uid
+       and status in ('processing', 'completed', 'pending', 'Pending', 'Success')
+       and created_at >= day_start;
+    if used_sol + p_amount_sol > p_daily_max_sol then
+      raise exception 'daily_limit_exceeded';
+    end if;
+  end if;
+
+  update public.balances
+     set balance_php = balance_php - php_amount,
+         updated_at = now()
+   where firebase_uid = p_uid
+     and balance_php >= php_amount
+  returning balance_php into new_balance;
+
+  if new_balance is null then
+    raise exception 'insufficient_balance';
+  end if;
+
+  manual_hold := php_amount >= 150;
+
+  if not manual_hold and exists (
+    select 1 from public.security_alerts a
+     where a.firebase_uid = p_uid
+       and a.created_at > now() - interval '24 hours'
+  ) then
+    manual_hold := true;
+  end if;
+
+  insert into public.withdrawals
+    (firebase_uid, user_id, email, amount_php, payment_method, account_number,
+     wallet_address, asset, amount_sol, sol_php_rate, status, payout_network,
+     send_after, manual_review)
+  values
+    (p_uid, p_uid, p_email, php_amount, 'Solana (SOL)', wallet,
+     wallet, 'SOL', p_amount_sol, p_sol_php_rate, 'pending', coalesce(p_network, 'devnet'),
+     case when manual_hold then null else now() + interval '20 seconds' end,
+     manual_hold)
+  returning id into new_id;
+
+  return jsonb_build_object(
+    'id', new_id,
+    'status', 'pending',
+    'manualReview', manual_hold,
+    'sendAfter', case when manual_hold then null else now() + interval '20 seconds' end,
+    'amountPhp', php_amount,
+    'amountSol', p_amount_sol,
+    'solPhpRate', p_sol_php_rate,
+    'balancePhp', new_balance
+  );
+end;
+$$;
+
+create or replace function public.claim_due_solana_payouts(p_limit integer default 5)
+returns table(id uuid, firebase_uid text, email text, wallet_address text, amount_php numeric, amount_sol numeric, sol_php_rate numeric, payout_network text)
+language plpgsql security definer set search_path = public as $$
+begin
+  return query
+  with due as (
+    select w.id
+      from public.withdrawals w
+     where w.asset = 'SOL'
+       and w.status = 'pending'
+       and coalesce(w.manual_review, false) = false
+       and w.send_after is not null
+       and w.send_after <= now()
+       and not public.is_blocked_email(w.email)
+       and not public.is_blocked_wallet(coalesce(w.wallet_address, w.account_number))
+     order by w.send_after
+     limit greatest(1, least(coalesce(p_limit, 5), 20))
+     for update skip locked
+  )
+  update public.withdrawals w
+     set status = 'processing'
+    from due
+   where w.id = due.id
+  returning w.id, w.firebase_uid, w.email,
+            coalesce(w.wallet_address, w.account_number), w.amount_php,
+            w.amount_sol, w.sol_php_rate, w.payout_network;
+end;
+$$;
+
+create or replace function public.approve_solana_payout(p_id uuid)
+returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if exists (
+    select 1 from public.withdrawals w
+     where w.id = p_id
+       and (public.is_blocked_email(w.email) or public.is_blocked_wallet(coalesce(w.wallet_address, w.account_number)))
+  ) then
+    raise exception 'account_blocked';
+  end if;
+
+  update public.withdrawals
+     set send_after = now(),
+         manual_review = false,
+         admin_note = nullif(trim(coalesce(admin_note, '')), '')
+   where id = p_id
+     and asset = 'SOL'
+     and status = 'pending';
+
+  if not found then
+    raise exception 'not_pending';
+  end if;
+end;
+$$;
+
+-- Server-only functions stay locked for anon/authenticated.
+revoke all on all functions in schema public from anon, authenticated;

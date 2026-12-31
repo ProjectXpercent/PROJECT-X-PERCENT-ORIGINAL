@@ -178,6 +178,28 @@ Deno.serve(async (req) => {
     return json({ error: 'email_not_allowed' }, 403);
   }
 
+  // Emails removed from the platform stay blocked on every action.
+  const cleanEmail = String(user.email || '').trim().toLowerCase();
+  const { data: blockedEmail } = await db
+    .from('blocked_emails')
+    .select('email')
+    .eq('email', cleanEmail)
+    .maybeSingle();
+  if (blockedEmail) {
+    await raiseSecurityAlert(db, {
+      kind: 'blocked_account',
+      title: 'Blocked email blocked',
+      message: `${user.email || 'No email'} tried to use the withdrawal service while blocked (action: ${body.action || 'unknown'}).`,
+      severity: 'high',
+      uid: user.localId,
+      email: user.email ?? null,
+      ip,
+      country,
+      details: { action: body.action || null },
+    });
+    return json({ error: 'account_blocked' }, 403);
+  }
+
   try {
     await db.rpc('touch_user_access', { p_uid: user.localId, p_ip: ip || null, p_country: country || null });
   } catch (_error) {}
@@ -239,6 +261,25 @@ Deno.serve(async (req) => {
     }
 
     const rounded = Math.round(phpAmount * 100) / 100;
+    const { data: blockedWallet } = await db
+      .from('blocked_wallets')
+      .select('wallet')
+      .eq('wallet', account)
+      .maybeSingle();
+    if (blockedWallet) {
+      await raiseSecurityAlert(db, {
+        kind: 'blocked_wallet',
+        title: 'Blocked wallet blocked',
+        message: `${user.email || 'No email'} tried to withdraw to blocked wallet ${account}.`,
+        severity: 'high',
+        uid: user.localId,
+        email: user.email ?? null,
+        ip,
+        country,
+        details: { wallet: account, method, amountPhp: rounded },
+      });
+      return json({ error: 'wallet_blocked' }, 403);
+    }
     const { data, error } = await db.rpc('request_withdrawal', {
       p_uid: user.localId,
       p_email: user.email ?? null,
@@ -251,6 +292,12 @@ Deno.serve(async (req) => {
 
     if (error) {
       const message = error.message || '';
+      if (message.includes('account_blocked')) {
+        return json({ error: 'account_blocked' }, 403);
+      }
+      if (message.includes('wallet_blocked')) {
+        return json({ error: 'wallet_blocked' }, 403);
+      }
       if (message.includes('insufficient_balance')) {
         return json({ error: 'insufficient_balance' }, 400);
       }

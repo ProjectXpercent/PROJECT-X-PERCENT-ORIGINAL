@@ -55,6 +55,23 @@ function isAllowedEmail(email: string | null | undefined): boolean {
   return ALLOWED_EMAIL_RE.test(String(email || '').trim().toLowerCase());
 }
 
+// Emails and wallets removed from the platform stay blocked.
+// deno-lint-ignore no-explicit-any
+async function isBlockedEmail(db: any, email: string | null | undefined): Promise<boolean> {
+  const value = String(email || '').trim().toLowerCase();
+  if (!value) return true;
+  const { data } = await db.from('blocked_emails').select('email').eq('email', value).maybeSingle();
+  return !!data;
+}
+
+// deno-lint-ignore no-explicit-any
+async function isBlockedWallet(db: any, wallet: string | null | undefined): Promise<boolean> {
+  const value = String(wallet || '').trim();
+  if (!value) return false;
+  const { data } = await db.from('blocked_wallets').select('wallet').eq('wallet', value).maybeSingle();
+  return !!data;
+}
+
 // ---- Access logging (IP + country) and security alerts ----
 const geoCache = new Map<string, { country: string; at: number }>();
 
@@ -367,6 +384,30 @@ Deno.serve(async (req) => {
           throw new Error('email_not_allowed');
         }
         const wallet = String(row.wallet_address || '').trim();
+        if (await isBlockedEmail(db, row.email)) {
+          await raiseSecurityAlert(db, {
+            kind: 'blocked_payout',
+            title: 'Blocked payout stopped',
+            message: `Payout for ${row.email || row.firebase_uid || 'unknown'} was stopped because the email is blocked.`,
+            severity: 'high',
+            uid: row.firebase_uid ?? null,
+            email: row.email ?? null,
+            details: { withdrawal_id: withdrawalId, wallet: wallet || null, amount_php: row.amount_php ?? null },
+          });
+          throw new Error('account_blocked');
+        }
+        if (await isBlockedWallet(db, wallet)) {
+          await raiseSecurityAlert(db, {
+            kind: 'blocked_wallet',
+            title: 'Blocked wallet payout stopped',
+            message: `Payout for ${row.email || row.firebase_uid || 'unknown'} was stopped because the wallet ${wallet} is blocked.`,
+            severity: 'high',
+            uid: row.firebase_uid ?? null,
+            email: row.email ?? null,
+            details: { withdrawal_id: withdrawalId, wallet: wallet || null, amount_php: row.amount_php ?? null },
+          });
+          throw new Error('wallet_blocked');
+        }
         if (!SOL_ADDRESS_RE.test(wallet)) throw new Error('invalid_wallet');
         const amountSol = Number(row.amount_sol);
         if (!Number.isFinite(amountSol) || amountSol <= 0) throw new Error('invalid_amount');
@@ -449,12 +490,40 @@ Deno.serve(async (req) => {
     });
     return json({ error: 'email_not_allowed' }, 403);
   }
+  if (await isBlockedEmail(db, user.email)) {
+    await raiseSecurityAlert(db, {
+      kind: 'blocked_account',
+      title: 'Blocked email blocked',
+      message: `${user.email || 'No email'} tried to request a SOL payout while blocked.`,
+      severity: 'high',
+      uid: user.localId,
+      email: user.email ?? null,
+      ip: clientIp,
+      country,
+      details: { walletAddress: String(body.walletAddress || '') || null, amountPhp: body.amountPhp ?? null },
+    });
+    return json({ error: 'account_blocked' }, 403);
+  }
   try {
     await db.rpc('touch_user_access', { p_uid: user.localId, p_ip: clientIp || null, p_country: country || null });
   } catch (_error) {}
 
   const wallet = String(body.walletAddress || '').trim();
   if (!SOL_ADDRESS_RE.test(wallet)) return json({ error: 'invalid_wallet' }, 400);
+  if (await isBlockedWallet(db, wallet)) {
+    await raiseSecurityAlert(db, {
+      kind: 'blocked_wallet',
+      title: 'Blocked wallet blocked',
+      message: `${user.email || 'No email'} tried to request a SOL payout to blocked wallet ${wallet}.`,
+      severity: 'high',
+      uid: user.localId,
+      email: user.email ?? null,
+      ip: clientIp,
+      country,
+      details: { wallet, amountPhp: body.amountPhp ?? null },
+    });
+    return json({ error: 'wallet_blocked' }, 403);
+  }
 
   const sender = loadHotWallet();
   if (!sender) return json({ error: 'solana_not_configured' }, 500);
@@ -528,6 +597,8 @@ Deno.serve(async (req) => {
 
   if (lockError) {
     const message = lockError.message || '';
+    if (message.includes('account_blocked')) return json({ error: 'account_blocked' }, 403);
+    if (message.includes('wallet_blocked')) return json({ error: 'wallet_blocked' }, 403);
     if (message.includes('invalid_wallet')) return json({ error: 'invalid_wallet' }, 400);
     if (message.includes('invalid_amount')) return json({ error: 'invalid_amount' }, 400);
     if (message.includes('rate_unavailable')) return json({ error: 'rate_unavailable' }, 503);
