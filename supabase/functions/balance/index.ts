@@ -27,6 +27,20 @@ function rewardRateForGame(game: string) {
   return REWARD_PHP_PER_POINT_BY_GAME[game] ?? REWARD_PHP_PER_POINT;
 }
 const ALLOWED_GAMES = new Set(['flappy', 'piano']);
+// Round proof: the server starts a clock when a round begins, and signs it.
+// A round may claim only the points a real player could score in that time.
+// Highest possible points per second (generous for real players).
+const MAX_POINTS_PER_SECOND: Record<string, number> = {
+  flappy: 3,
+  piano: 8,
+};
+// Small free margin for network delay at the start of a round.
+const ROUND_GRACE_POINTS: Record<string, number> = {
+  flappy: 3,
+  piano: 8,
+};
+// A round older than this cannot be credited.
+const ROUND_MAX_AGE_MS = 3 * 60 * 60 * 1000;
 // Highest score one finished round may claim, per game. Real play stays far
 // below these numbers; a bigger number is a fake or edited score.
 const MAX_SCORE_BY_GAME: Record<string, number> = {
@@ -137,6 +151,53 @@ function isAppRequest(req: Request, body: { platform?: string } = {}): boolean {
   return false;
 }
 
+function toBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function fromBase64Url(text: string): Uint8Array | null {
+  try {
+    const padded = text.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (text.length % 4)) % 4);
+    const binary = atob(padded);
+    const out = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
+    return out;
+  } catch (_error) {
+    return null;
+  }
+}
+
+async function roundProofKey(): Promise<CryptoKey | null> {
+  const secret = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+  if (!secret) return null;
+  const raw = new TextEncoder().encode(`pxp-round-proof-v1:${secret}`);
+  return crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+}
+
+async function signRoundProof(uid: string, game: string, issuedAt: number, roundId: string): Promise<string | null> {
+  const key = await roundProofKey();
+  if (!key) return null;
+  const payload = `${uid}|${game}|${issuedAt}|${roundId}`;
+  const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload)));
+  return `${issuedAt}.${roundId}.${toBase64Url(signature)}`;
+}
+
+async function verifyRoundProof(uid: string, game: string, token: unknown): Promise<{ ok: boolean; issuedAt?: number }> {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3) return { ok: false };
+  const issuedAt = Number(parts[0]);
+  const roundId = parts[1];
+  const signature = fromBase64Url(parts[2]);
+  if (!Number.isFinite(issuedAt) || !/^[A-Za-z0-9-]{8,64}$/.test(roundId) || !signature) return { ok: false };
+  const key = await roundProofKey();
+  if (!key) return { ok: false };
+  const payload = `${uid}|${game}|${issuedAt}|${roundId}`;
+  const valid = await crypto.subtle.verify('HMAC', key, signature, new TextEncoder().encode(payload));
+  return valid ? { ok: true, issuedAt } : { ok: false };
+}
+
 async function verifyFirebaseToken(idToken: string, apiKey: string) {
   const res = await fetch(
     `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${apiKey}`,
@@ -172,7 +233,7 @@ Deno.serve(async (req) => {
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
   );
 
-  let body: { action?: string; game?: string; score?: number; rewardId?: string; referralCode?: string | null; platform?: string } = {};
+  let body: { action?: string; game?: string; score?: number; rewardId?: string; roundToken?: string; referralCode?: string | null; platform?: string } = {};
   try {
     body = await req.json();
   } catch (_error) {
@@ -263,6 +324,17 @@ Deno.serve(async (req) => {
       if (activityError) console.error('App login mark failed:', activityError.message);
     }
     return json({ balancePhp: Number(data ?? 0) });
+  }
+
+  // Starts a round clock. The signed token is sent back with the round score,
+  // so a score cannot be claimed faster than a real player could play it.
+  if (body.action === 'start_round') {
+    if (!body.game || !ALLOWED_GAMES.has(body.game)) return json({ error: 'invalid_game' }, 400);
+    const issuedAt = Date.now();
+    const roundId = crypto.randomUUID();
+    const roundToken = await signRoundProof(user.localId, body.game, issuedAt, roundId);
+    if (!roundToken) return json({ error: 'server_misconfigured' }, 500);
+    return json({ ok: true, roundToken, issuedAt });
   }
 
   // The invited player tapped the APK download, or the app reported a sign-in.
@@ -622,6 +694,34 @@ Deno.serve(async (req) => {
       return await rejectRound(
         'score_too_high',
         `${user.email || 'A player'} tried to claim ${points} ${game} points in one round (limit ${maxScore}). Possible edited score.`,
+      );
+    }
+
+    // Every round needs a server-signed start token, and the score must fit
+    // the real time that passed since the round started.
+    const proof = await verifyRoundProof(user.localId, game, body.roundToken);
+    if (!proof.ok) {
+      return await rejectRound(
+        'round_proof_invalid',
+        `${user.email || 'A player'} tried to claim ${points} ${game} points without a valid round start token. Possible edited score or API call.`,
+      );
+    }
+    const elapsedMs = Date.now() - Number(proof.issuedAt || 0);
+    if (elapsedMs < 0 || elapsedMs > ROUND_MAX_AGE_MS) {
+      return await rejectRound(
+        'round_expired',
+        `${user.email || 'A player'} tried to claim ${points} ${game} points for an expired or future round token.`,
+        { elapsedMs },
+      );
+    }
+    const maxByTime = Math.ceil(
+      (elapsedMs / 1000) * (MAX_POINTS_PER_SECOND[game] || 0) + (ROUND_GRACE_POINTS[game] || 0),
+    );
+    if (points > maxByTime) {
+      return await rejectRound(
+        'score_too_fast',
+        `${user.email || 'A player'} tried to claim ${points} ${game} points after ${(elapsedMs / 1000).toFixed(1)}s (limit ${maxByTime} for that time). Possible bot or edited score.`,
+        { elapsedMs, maxByTime },
       );
     }
 

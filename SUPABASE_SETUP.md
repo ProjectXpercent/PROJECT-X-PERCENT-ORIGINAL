@@ -138,9 +138,9 @@ supabase functions deploy balance --no-verify-jwt --project-ref lfvsxfwwhmvqisyr
    **Approve SOL Payout** in the admin panel, then the worker sends it. The history shows
    **Success** with the transaction signature. Open the signature on `explorer.solana.com`
    (it adds `?cluster=devnet`).
-   The worker runs from pg_cron every 20 seconds (up to 20 due payouts per run, sent in order; timeout 120000 ms so a queue can finish):
-   `select cron.schedule('process-sol-payouts', '20 seconds', $$select net.http_post(...)`
-   posting `{"action":"process_pending"}` to `auto-payout-solana`.
+   The worker runs from pg_cron every 20 seconds (up to 20 due payouts per run, sent in order; timeout 120000 ms so a queue can finish).
+   The `process_pending` action needs the header `x-internal-key` with the service role key, so only the scheduled job can start a payout run. The job SQL is at the end of `supabase/schema.sql` (replace `<SERVICE_ROLE_KEY>` and run it in SQL Editor after deploying the function).
+   Without this update, the worker returns `403 forbidden` and payouts wait.
 
 How the limits and safety work:
 - Only signed-in players with a verified email can call the function.
@@ -176,10 +176,18 @@ How the limits and safety work:
 - Run `supabase/schema.sql` again in **SQL Editor** after this update. It adds the `referrals` table, the referral columns and `ensure_referral_code`.
 - Deploy the `balance` function again so it accepts `referralCode` and answers the `referrals` action:
 
-### Known limit
-The browser sends the score, and a player can change the score in the browser console.
-The cap limits the damage, but it is not proof. For real payouts, check every score on the
-server (replay the game on the server, or use a signed game seed) before you allow withdrawal.
+### Round proof (score check)
+- When a round starts, the page calls the `balance` function with `action: "start_round"`.
+  The server signs a token with the round start time and returns it.
+- When the round ends, the `credit` call must include that `roundToken`.
+  The server checks the token and the real time passed since the start.
+- A score faster than a real player can play (Flappy 3 points/second, Piano 8 points/second, plus a small grace margin) is rejected with `score_too_fast` and raises a `credit_rejected` security alert.
+- The token is tied to the player and the game, works for one round, and expires after 3 hours.
+- Direct API calls without a valid token are rejected with `round_proof_invalid`.
+
+### Referral protection
+- A referral bonus is held (and an alert is raised) when the referrer and the invited account used the same IP address (`referral_same_ip`).
+- A referrer can get at most 10 paid referrals in 24 hours (`referral_limit`). Held referrals stay Pending for admin review.
 
 ## Costs
 - Firebase free plan (Spark): no charge. Billing starts only if you move to Blaze.

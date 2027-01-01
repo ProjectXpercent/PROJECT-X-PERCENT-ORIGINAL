@@ -1627,3 +1627,109 @@ $$;
 
 -- Server-only functions stay locked for anon/authenticated.
 revoke all on all functions in schema public from anon, authenticated;
+
+-- ============================================================================
+-- Security hardening 2 (Jan 1, 2027)
+-- Referral anti-farming: no bonus when the invited account and the referrer
+-- used the same IP address, and at most 10 paid referrals per referrer in 24h.
+-- A held referral stays Pending and raises a security alert for the admin.
+-- ============================================================================
+create or replace function public.pay_referral_if_eligible(p_uid text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  referral_bonus constant numeric := 2;
+  v_referrer_uid text;
+  v_eligible boolean;
+  v_ref_email text;
+  v_ref_ip text;
+  v_referred_email text;
+  v_referred_ip text;
+  v_paid_today integer := 0;
+begin
+  select b.referred_by,
+         b.email,
+         coalesce(b.email_verified, false)
+           and (b.app_downloaded_at is not null or b.app_login_at is not null),
+         nullif(trim(coalesce(b.signup_ip, b.last_ip, '')), '')
+    into v_referrer_uid, v_referred_email, v_eligible, v_referred_ip
+    from public.balances b
+   where b.firebase_uid = p_uid;
+
+  if v_referrer_uid is null or coalesce(v_eligible, false) is not true then
+    return false;
+  end if;
+
+  select b.email,
+         nullif(trim(coalesce(b.signup_ip, b.last_ip, '')), '')
+    into v_ref_email, v_ref_ip
+    from public.balances b
+   where b.firebase_uid = v_referrer_uid;
+
+  if v_referred_ip is not null and v_ref_ip is not null and v_referred_ip = v_ref_ip then
+    perform public.create_security_alert(
+      'referral_same_ip',
+      'Referral bonus held: same IP address',
+      format('Referral bonus for %s was held because the invited account %s used the same IP %s as the referrer.',
+        coalesce(v_ref_email, v_referrer_uid), coalesce(v_referred_email, p_uid), v_ref_ip),
+      v_referrer_uid, v_ref_email, v_ref_ip, null,
+      jsonb_build_object('referred_uid', p_uid, 'referred_email', v_referred_email, 'ip', v_ref_ip),
+      'high');
+    return false;
+  end if;
+
+  select count(*) into v_paid_today
+    from public.referrals r
+   where r.referrer_uid = v_referrer_uid
+     and r.status = 'Success'
+     and r.paid_at > now() - interval '24 hours';
+  if v_paid_today >= 10 then
+    perform public.create_security_alert(
+      'referral_limit',
+      'Referral bonus held: daily limit',
+      format('Referral bonus for %s was held because the referrer already got %s paid referrals in 24 hours.',
+        coalesce(v_referred_email, p_uid), v_paid_today),
+      v_referrer_uid, v_ref_email, v_ref_ip, null,
+      jsonb_build_object('referred_uid', p_uid, 'paid_today', v_paid_today),
+      'high');
+    return false;
+  end if;
+
+  update public.referrals
+     set status = 'Success', paid_at = now()
+   where referred_uid = p_uid and status = 'Pending';
+  if not found then
+    return false;
+  end if;
+
+  update public.balances
+     set balance_php = balance_php + referral_bonus,
+         updated_at = now()
+   where firebase_uid = v_referrer_uid;
+  return true;
+end;
+$$;
+
+revoke all on function public.pay_referral_if_eligible(text) from public;
+revoke all on function public.pay_referral_if_eligible(text) from anon, authenticated;
+
+-- The payout worker (auto-payout-solana, action process_pending) now needs the
+-- header x-internal-key. After deploying the function, run this in SQL Editor
+-- with your service role key in place of <SERVICE_ROLE_KEY> so the 20-second
+-- payout job keeps working:
+--
+--   select cron.unschedule('process-sol-payouts');
+--   select cron.schedule('process-sol-payouts', '20 seconds', $job$
+--     select net.http_post(
+--       url := 'https://lfvsxfwwhmvqisyrvczw.supabase.co/functions/v1/auto-payout-solana',
+--       headers := jsonb_build_object(
+--         'Content-Type', 'application/json',
+--         'x-internal-key', '<SERVICE_ROLE_KEY>'
+--       ),
+--       body := '{"action":"process_pending"}'::jsonb,
+--       timeout_milliseconds := 120000
+--     );
+--   $job$);

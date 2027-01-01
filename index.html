@@ -3115,7 +3115,8 @@
         const data = await supabaseBalanceRequest('credit', {
           game: item.game,
           score: item.points,
-          rewardId: item.rewardId
+          rewardId: item.rewardId,
+          roundToken: item.roundToken || ''
         });
         if (!data || !Number.isFinite(Number(data.balancePhp))) throw new Error('Missing balance in reply');
         // Saved on the server: take it off the queue before showing the new balance.
@@ -3145,17 +3146,38 @@
       }
     }
 
+    // A round proof is the server-signed start time of the current round.
+    // The server checks the score against the real time played.
+    const roundProofs = { flappy: null, piano: null };
+
+    function startRoundProof(game) {
+      if (!supabaseBalanceReady() || !activeFirebaseUser) {
+        roundProofs[game] = null;
+        return;
+      }
+      roundProofs[game] = supabaseBalanceRequest('start_round', { game })
+        .then(data => (data && typeof data.roundToken === 'string') ? data.roundToken : '')
+        .catch(() => '');
+    }
+
     // Adds the points of one finished round to the saved balance.
     // The round is saved in a local queue first, then sent. If the connection
     // drops, the saved round is sent again later and is paid only once.
     async function creditGameReward(game, score) {
       const points = Math.min(Math.floor(Number(score) || 0), MAX_REWARD_SCORE);
       if (!supabaseBalanceReady() || points <= 0 || !activeFirebaseUser) return;
+      const proofPromise = roundProofs[game];
+      roundProofs[game] = null;
+      let roundToken = '';
+      if (proofPromise) {
+        try { roundToken = (await proofPromise) || ''; } catch (error) {}
+      }
       const item = {
         rewardId: createRewardId(),
         uid: activeFirebaseUser.uid,
         game,
         points,
+        roundToken,
         createdAt: Date.now()
       };
       const list = readPendingRewards();
@@ -6282,6 +6304,7 @@
       // Do not refill lives here: only the rewarded video gives 3 lives back.
       updateFlappyLivesDisplay();
       clearRewardPreview();
+      startRoundProof('flappy');
       flappySpawnTick = F_SPAWN_INTERVAL - 40;
       flappyWingTick = 0;
       flappyOver = false;
@@ -7263,6 +7286,7 @@
       pianoCombo = 0;
       pianoNoteIndex = 0;
       clearRewardPreview();
+      startRoundProof('piano');
       pianoOver = false;
       pianoReason = '';
       pianoPopups = [];

@@ -330,13 +330,20 @@ Deno.serve(async (req) => {
   // admin. claim_due_solana_payouts locks each row, so repeated calls cannot
   // pay the same request twice.
   if (body.action === 'process_pending') {
+    // Only the scheduled server job may start a payout run. The job sends the
+    // service role key in the x-internal-key header.
+    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+    const internalKey = req.headers.get('x-internal-key') || '';
+    if (!serviceKey || internalKey !== serviceKey) {
+      return json({ error: 'forbidden' }, 403);
+    }
+
     const sender = loadHotWallet();
     if (!sender) return json({ error: 'solana_not_configured' }, 500);
 
     // AI guard: hold risky pending withdrawals before they are claimed and sent.
     // Safe to fail: database rules still hold accounts with security alerts.
     try {
-      const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
       const guardRes = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/admin`, {
         method: 'POST',
         headers: {
