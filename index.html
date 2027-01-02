@@ -13,6 +13,10 @@
     /* Welcome image shows at once on open, before any other style or script finishes. */
     #splashScreen {
       position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
       inset: 0;
       z-index: 70;
       background: #0B0D10 url('./welcome-splash.jpg') center center / cover no-repeat;
@@ -26,6 +30,9 @@
     .hidden { display: none !important; }
     .pxp-splashing .float-actions, .pxp-splashing .chat-panel { display: none !important; }
   </style>
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://securetoken.googleapis.com" />
+  <link rel="preconnect" href="https://firestore.googleapis.com" />
   <link rel="stylesheet" href="./tailwind.css" />
   <meta name="description" content="PROJECT X PERCENT — Fragrance Beyond Limits. Earn points, grow your balance, and enjoy the luxury experience." />
   <meta name="author" content="Joemer Lucero" />
@@ -149,6 +156,7 @@
       width: 100%;
       max-width: 430px;
       margin: 0 auto;
+      min-height: 100vh;
       min-height: 100dvh;
       padding: 16px 14px 36px;
       background-color: var(--bg-obsidian);
@@ -167,6 +175,10 @@
     .portrait-shell::before {
       content: '';
       position: absolute;
+      top: 7px;
+      right: 7px;
+      bottom: 7px;
+      left: 7px;
       inset: 7px;
       border: 1px solid rgba(232, 207, 160, 0.24);
       border-radius: 14px;
@@ -176,6 +188,7 @@
 
     @media (min-width: 480px) {
       .portrait-shell {
+        min-height: calc(100vh - 24px);
         min-height: calc(100dvh - 24px);
         margin: 12px auto;
         border-radius: 28px;
@@ -196,10 +209,15 @@
 
     .portrait-shell.game-mode {
       position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
       inset: 0;
       z-index: 40;
       width: 100%;
       max-width: none;
+      height: 100vh;
       height: 100dvh;
       min-height: 0;
       margin: 0;
@@ -234,12 +252,17 @@
 
     .game-mode #view-game.game-fullscreen {
       position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
       inset: 0;
       z-index: 60;
       display: flex !important;
       flex-direction: column;
       gap: 6px;
       width: 100vw;
+      height: 100vh;
       height: 100dvh;
       margin: 0;
       padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
@@ -1017,6 +1040,10 @@
 
     .game-mode #flappyGame > canvas {
       position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
       inset: 0;
       width: 100%;
       height: 100%;
@@ -1409,6 +1436,14 @@
         if (/Script error/i.test(m)) m = 'Files failed to load';
         showBootMessage('App load error: ' + m);
       }, true);
+      window.addEventListener('unhandledrejection', function (ev) {
+        if (window.__pxpBootDone) return;
+        var reason = ev && ev.reason;
+        var m = reason && (reason.message || reason);
+        m = m ? String(m) : 'A file failed to load';
+        if (/Script error/i.test(m)) m = 'A file failed to load';
+        showBootMessage('App load error: ' + m);
+      }, true);
     })();
   </script>
   <script>
@@ -1488,6 +1523,21 @@
       }
       paint(4);
       requestAnimationFrame(tick);
+      function ensureVisibleScreen() {
+        if (typeof window.__pxpEnsureVisible === 'function') {
+          try { window.__pxpEnsureVisible(); return; } catch (e) {}
+        }
+        try {
+          var lp = document.getElementById('loginPage');
+          var dp = document.getElementById('dashboardPage');
+          var gp = document.getElementById('appDownloadGate');
+          if (!lp || !dp) return;
+          if (gp && !gp.classList.contains('hidden')) return;
+          if (lp.classList.contains('hidden') && dp.classList.contains('hidden')) {
+            lp.classList.remove('hidden');
+          }
+        } catch (e) {}
+      }
       function hideSplash() {
         if (finished) return;
         finished = true;
@@ -1500,6 +1550,9 @@
           if (u) { window.__pendingTelegramInviteUser = null; try { if (typeof maybeShowTelegramInvite === 'function') maybeShowTelegramInvite(u); } catch (e) {} }
           try { if (typeof renderAll === 'function') renderAll(); } catch (e) {}
           if (typeof window.__pxpAfterSplash === 'function') { try { window.__pxpAfterSplash(); } catch (e) {} }
+          // Always show a usable screen after the splash, even if sign-in is slow.
+          setTimeout(ensureVisibleScreen, 500);
+          setTimeout(ensureVisibleScreen, 3000);
           // Remove the splash node so it can never show again.
           setTimeout(function () { try { if (splash && splash.parentNode) splash.parentNode.removeChild(splash); } catch (e) {} }, 1500);
         }, 400);
@@ -1513,17 +1566,8 @@
       }, 100);
       // Final safety: always hide the splash even if the timer above stops.
       setTimeout(function () { clearInterval(poll); hideSplash(); }, maxTime + 1000);
-      // If login or dashboard is still hidden 4 seconds after the splash (slow sign-in check), show the login page anyway.
-      setTimeout(function () {
-        var lp = document.getElementById('loginPage');
-        var dp = document.getElementById('dashboardPage');
-        var gp = document.getElementById('appDownloadGate');
-        if (!lp || !dp) return;
-        if (gp && !gp.classList.contains('hidden')) return;
-        if (lp.classList.contains('hidden') && dp.classList.contains('hidden')) {
-          lp.classList.remove('hidden');
-        }
-      }, 11000);
+      // If login or dashboard is still hidden after the splash, show the login page anyway.
+      setTimeout(ensureVisibleScreen, 8500);
       // If the app still has not started (slow or blocked files), show a clear message with a Reload button.
       setTimeout(function () {
         if (!window.__pxpBootDone && typeof window.__pxpShowBootError === 'function') {
@@ -3838,7 +3882,7 @@
     // registration and sign-in only, then sends the player to the APK download.
     function isPxpNativeApp() {
       try {
-        if (window.FreeApp || window.WebToApkAuth) return true;
+        if (window.FreeApp || window.AndroidApp || window.WebToApkAuth) return true;
         if (location.hostname === 'appassets.androidplatform.net') return true;
         if (location.protocol === 'file:') return true;
       } catch (error) {}
@@ -5451,12 +5495,28 @@
       reportPxpHeight();
     }
 
+    // Guarantees a visible screen in the app WebView even if Firebase sign-in is slow.
+    window.__pxpEnsureVisible = function () {
+      try { renderAll(); } catch (e) {}
+      try {
+        var lp = document.getElementById('loginPage');
+        var dp = document.getElementById('dashboardPage');
+        var gp = document.getElementById('appDownloadGate');
+        if (!lp || !dp) return;
+        if (gp && !gp.classList.contains('hidden')) return;
+        if (lp.classList.contains('hidden') && dp.classList.contains('hidden')) {
+          lp.classList.remove('hidden');
+        }
+      } catch (e) {}
+    };
+
     function renderAll() {
       const loadingEl = document.getElementById('sessionLoading');
       if (loadingEl) loadingEl.classList.toggle('hidden', authReady);
       const nativeApp = isPxpNativeApp();
       const siteSignedIn = !nativeApp && !!activeFirebaseUser;
-      document.getElementById('loginPage').classList.toggle('hidden', !authReady || appState.loggedIn);
+      // Show the login page while sign-in is still being checked, so the app never shows a blank screen.
+      document.getElementById('loginPage').classList.toggle('hidden', appState.loggedIn);
       document.getElementById('dashboardPage').classList.toggle('hidden', !appState.loggedIn || !nativeApp);
       const gateEl = document.getElementById('appDownloadGate');
       if (gateEl) gateEl.classList.toggle('hidden', !siteSignedIn);
@@ -6230,12 +6290,21 @@
       img.src = url;
     }
 
-    loadSprite('bg', `${ASSET_BASE}/sprites/background-day.png`);
-    loadSprite('base', `${ASSET_BASE}/sprites/base.png`);
-    loadSprite('pipeGreen', `${ASSET_BASE}/sprites/pipe-green.png`);
-    loadSprite('birdMid', `${ASSET_BASE}/sprites/yellowbird-midflap.png`);
-    loadSprite('birdUp', `${ASSET_BASE}/sprites/yellowbird-upflap.png`);
-    loadSprite('birdDown', `${ASSET_BASE}/sprites/yellowbird-downflap.png`);
+    let flappySpritesStarted = false;
+    function loadFlappySprites() {
+      if (flappySpritesStarted) return;
+      flappySpritesStarted = true;
+      loadSprite('bg', `${ASSET_BASE}/sprites/background-day.png`);
+      loadSprite('base', `${ASSET_BASE}/sprites/base.png`);
+      loadSprite('pipeGreen', `${ASSET_BASE}/sprites/pipe-green.png`);
+      loadSprite('birdMid', `${ASSET_BASE}/sprites/yellowbird-midflap.png`);
+      loadSprite('birdUp', `${ASSET_BASE}/sprites/yellowbird-upflap.png`);
+      loadSprite('birdDown', `${ASSET_BASE}/sprites/yellowbird-downflap.png`);
+    }
+    // Load the remote Flappy pictures after the page is ready, so a slow or
+    // blocked picture host never holds up the first screen in the app.
+    if (document.readyState === 'complete') setTimeout(loadFlappySprites, 1200);
+    else window.addEventListener('load', function () { setTimeout(loadFlappySprites, 1200); }, { once: true });
 
     // Shows the remaining Flappy Bird lives (3 per round).
     function updateFlappyLivesDisplay() {
@@ -6250,6 +6319,7 @@
 
     // Switches between the Flappy Bird dashboard and the game view.
     function setFlappyView(view) {
+      loadFlappySprites();
       flappyView = view === 'game' ? 'game' : 'home';
       const home = document.getElementById('flappyHome');
       const game = document.getElementById('flappyGame');
@@ -6275,6 +6345,8 @@
     }
 
     function startFlappyFromHome() {
+      loadFlappySprites();
+      preloadFlappySounds();
       if (flappyLives <= 0) {
         flappyOver = true;
         document.getElementById('flappyStatusLabel').textContent = 'Out of Lives';
@@ -7331,7 +7403,7 @@
       const optionsContainer = document.getElementById('pianoNextSongOptions');
       if (!sourceSelect || !optionsContainer) return;
 
-      optionsContainer.replaceChildren();
+      optionsContainer.innerHTML = '';
       Array.from(sourceSelect.options).filter((option) => option.value).forEach((option) => {
         const button = document.createElement('button');
         button.type = 'button';
@@ -7969,11 +8041,14 @@
     // Solana-only rule for international withdrawals. Uses a free IP lookup,
     // then the device time zone if the lookup fails.
     async function detectVisitorCountry() {
-      const withTimeout = (url) => {
+      const withTimeout = async (url) => {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 4000);
-        return fetch(url, { signal: controller.signal, cache: 'no-store' })
-          .finally(() => clearTimeout(timer));
+        try {
+          return await fetch(url, { signal: controller.signal, cache: 'no-store' });
+        } finally {
+          clearTimeout(timer);
+        }
       };
       let country = '';
       try {
@@ -8072,7 +8147,7 @@
         }
       });
     });
-    loadGoogleGis().catch(() => {});
+    // Google sign-in script loads only when the player taps Continue with Google.
     // Handles the result of the APK redirect sign-in (window.FreeApp).
     firebaseAuth.getRedirectResult().then(result => {
       if (result && result.user) recordPlatformUser(result.user);
@@ -8112,7 +8187,8 @@
     window.addEventListener('freeappready', () => { startFreeAppAdsPoll(); preloadAdmobAds(); renderAll(); }, { once: true });
     syncFlappyCanvasSize();
     syncPianoCanvasSize();
-    preloadFlappySounds();
+    if (document.readyState === 'complete') setTimeout(preloadFlappySounds, 1000);
+    else window.addEventListener('load', function () { setTimeout(preloadFlappySounds, 1000); }, { once: true });
     requestAnimationFrame(mainLoop);
     window.__pxpBootDone = true;
     document.documentElement.classList.add('pxp-ready');
@@ -8120,12 +8196,34 @@
     if (bootBanner) bootBanner.remove();
   </script>
   <script>
-    // PWA: register service worker
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=62').catch(() => {});
+    // PWA: register service worker on the website only.
+    // Inside the app, drop old service-worker caches so updates show at once
+    // and an old cached page can never leave the app on a blank screen.
+    (function () {
+      if (!('serviceWorker' in navigator)) return;
+      var inApp = false;
+      try {
+        inApp = typeof isPxpNativeApp === 'function' ? isPxpNativeApp() : Boolean(window.FreeApp || window.AndroidApp || window.WebToApkAuth);
+      } catch (e) {}
+      if (inApp) {
+        try {
+          navigator.serviceWorker.getRegistrations().then(function (regs) {
+            regs.forEach(function (r) { try { r.unregister().catch(function () {}); } catch (e) {} });
+          }).catch(function () {});
+        } catch (e) {}
+        try {
+          if (window.caches && typeof caches.keys === 'function') {
+            caches.keys().then(function (keys) {
+              keys.forEach(function (k) { try { caches.delete(k).catch(function () {}); } catch (e) {} });
+            }).catch(function () {});
+          }
+        } catch (e) {}
+        return;
+      }
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw.js?v=74').catch(function () {});
       });
-    }
+    })();
     // PWA: capture install prompt for the header button
     window.__pxpInstallPrompt = null;
     // Hide the install button if already running as installed app
