@@ -5,10 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>PROJECT X PERCENT — Fragrance Beyond Limits</title>
   <link rel="preload" as="image" href="./welcome-splash.jpg" fetchpriority="high" />
-  <link rel="preload" as="image" href="./pxp-logo-96.png" />
-  <link rel="preload" as="image" href="./perfume-bg.jpg" />
-  <link rel="preload" as="image" href="./piano-tiles.jpeg" />
-  <link rel="preload" as="image" href="./flappy-bird.jpeg" />
   <style>
     /* Welcome image shows at once on open, before any other style or script finishes. */
     #splashScreen {
@@ -60,7 +56,6 @@
     };
     if (document.readyState === 'complete') setTimeout(window.__loadPxpAdSense, 800);
     else window.addEventListener('load', function () { setTimeout(window.__loadPxpAdSense, 800); });
-    setTimeout(window.__loadPxpAdSense, 4000);
   </script>
   <link rel="icon" type="image/png" sizes="any" href="pxp-logo-96.png" />
   <link rel="shortcut icon" type="image/png" href="pxp-logo-96.png" />
@@ -111,7 +106,6 @@
   <!-- Fonts load without blocking the first screen (white screen fix for slow networks in the app). -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" /></noscript>
 
   <style>
@@ -1429,6 +1423,7 @@
         if (window.__pxpBootDone) return;
         var m;
         if (ev && ev.target && ev.target.tagName === 'SCRIPT') {
+          if (/firebase/i.test(String(ev.target.src || ''))) return;
           m = 'Could not load ' + String(ev.target.src || 'a script');
         } else {
           m = ev && ev.message ? String(ev.message) : 'Files failed to load';
@@ -1462,12 +1457,12 @@
 <body>
   <!-- Non-blocking toast banner for feedback -->
 
-  <main id="appRoot" class="portrait-shell has-perfume-photo" style="--perfume-bg-url: url('./perfume-bg.jpg');">
+  <main id="appRoot" class="portrait-shell">
   <div id="toastBanner" class="fixed top-3 left-1/2 -translate-x-1/2 z-50 hidden max-w-[390px] w-[calc(100%-24px)] px-4 py-2.5 rounded-xl bg-obsidian-850/95 border border-champagne-300/50 text-champagne-200 text-xs font-semibold shadow-2xl text-center"></div>
 
     <!-- ==================== SPLASH SCREEN (welcome image + loading bar) ==================== -->
     <section id="splashScreen" class="absolute inset-0 z-[70] flex flex-col items-center justify-center text-center px-6 overflow-hidden">
-      <img id="splashImg" src="./welcome-splash.jpg" alt="Welcome" width="640" height="960" fetchpriority="high" decoding="sync" loading="eager" class="absolute inset-0 w-full h-full object-cover" />
+      <img id="splashImg" src="./welcome-splash.jpg" alt="Welcome" width="480" height="720" fetchpriority="high" decoding="sync" loading="eager" class="absolute inset-0 w-full h-full object-cover" />
       <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/30 to-black/20"></div>
       <div class="relative z-10 w-full max-w-[360px] mx-auto">
         <p class="text-[11px] font-semibold uppercase tracking-[0.24em] text-champagne-300 drop-shadow-md">PROJECT X PERCENT</p>
@@ -1490,13 +1485,13 @@
       var bar = document.getElementById('splashProgress');
       var pct = document.getElementById('splashPercent');
       var minTime = 3000;
-      var maxTime = 7000;
+      var maxTime = 12000;
       var now = function () { return (window.performance && performance.now) ? performance.now() : Date.now(); };
       var start = now();
       document.documentElement.classList.add('pxp-splashing');
       window.__splashDone = false;
       var imagesReady = false;
-      var srcs = ['./welcome-splash.jpg', './pxp-logo-96.png', './perfume-bg.jpg', './piano-tiles.jpeg', './flappy-bird.jpeg'];
+      var srcs = ['./welcome-splash.jpg', './pxp-logo-96.png'];
       var pending = srcs.length;
       function imgDone() { pending -= 1; if (pending <= 0) imagesReady = true; }
       srcs.forEach(function (src) {
@@ -1559,7 +1554,7 @@
       }
       var poll = setInterval(function () {
         var elapsed = now() - start;
-        if ((elapsed >= minTime && imagesReady) || elapsed >= maxTime) {
+        if ((elapsed >= minTime && imagesReady && (window.__pxpBootDone || elapsed >= 7000)) || elapsed >= maxTime) {
           clearInterval(poll);
           hideSplash();
         }
@@ -1975,7 +1970,7 @@
           <div class="grid grid-cols-2 gap-3">
             <button type="button" onclick="selectMiniGame('piano')" aria-label="Play Piano Tiles, game 14" class="game-picker-card lux-card overflow-hidden text-center">
               <span class="block relative">
-                <img src="piano-tiles.jpeg" width="588" height="330" alt="Piano Tiles game artwork" loading="eager" decoding="sync" class="block w-full object-cover" />
+                <img src="piano-tiles.jpeg" width="588" height="330" alt="Piano Tiles game artwork" loading="lazy" decoding="async" class="block w-full object-cover" />
                 <span class="absolute top-2 left-2 rounded-full bg-obsidian-950/90 px-2 py-1 text-[10px] font-bold text-champagne-300">14</span>
               </span>
               <span class="block px-2 py-2 font-semibold text-sm text-white">Piano Tiles</span>
@@ -1983,7 +1978,7 @@
 
             <button type="button" onclick="selectMiniGame('flappy')" aria-label="Play Flappy Bird, game 15" class="game-picker-card lux-card overflow-hidden text-center">
               <span class="block relative">
-                <img src="flappy-bird.jpeg" width="316" height="316" alt="Flappy Bird game artwork" loading="eager" decoding="sync" class="block w-full object-cover" />
+                <img src="flappy-bird.jpeg" width="316" height="316" alt="Flappy Bird game artwork" loading="lazy" decoding="async" class="block w-full object-cover" />
                 <span class="absolute top-2 left-2 rounded-full bg-obsidian-950/90 px-2 py-1 text-[10px] font-bold text-champagne-300">15</span>
               </span>
               <span class="block px-2 py-2 font-semibold text-sm text-white">Flappy Bird</span>
@@ -2519,13 +2514,7 @@
     </div>
   </div>
 
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-  <script>if (typeof firebase === 'undefined') document.write('<script src="https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-app-compat.js"><\/script>');</script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script>if (typeof firebase === 'undefined' || typeof firebase.auth !== 'function') document.write('<script src="https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-auth-compat.js"><\/script>');</script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-  <script>if (typeof firebase === 'undefined' || typeof firebase.firestore !== 'function') document.write('<script src="https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-firestore-compat.js"><\/script>');</script>
-  <script>
+  <script type="text/plain" id="pxpAppSource">
     if (typeof firebase === 'undefined' || typeof firebase.initializeApp !== 'function') {
       if (typeof window.__pxpShowBootError === 'function') {
         window.__pxpShowBootError('Could not load Firebase. Check your internet connection, then reload.');
@@ -2691,30 +2680,28 @@
       }
     }
 
-    if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(() => reportPxpHeight());
-      window.addEventListener('DOMContentLoaded', () => {
+    function startPxpObservers() {
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(() => reportPxpHeight());
         const root = document.getElementById('appRoot');
         if (root) ro.observe(root);
         reportPxpHeight();
-      });
-    }
-
-    if (typeof MutationObserver !== 'undefined') {
-      window.addEventListener('DOMContentLoaded', () => {
+      }
+      if (typeof MutationObserver !== 'undefined') {
         const root = document.getElementById('appRoot');
-        if (!root) return;
-        const mo = new MutationObserver(() => reportPxpHeight());
-        mo.observe(root, { childList: true, subtree: true, attributes: true });
-      });
-    }
-
-    // The perfume picture is already in the first paint (class + inline style on #appRoot).
-    initPerfumeBackground();
-    window.addEventListener('load', () => {
+        if (root) {
+          const mo = new MutationObserver(() => reportPxpHeight());
+          mo.observe(root, { childList: true, subtree: true, attributes: true });
+        }
+      }
       reportPxpHeight();
       setTimeout(reportPxpHeight, 250);
-    });
+    }
+    if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', startPxpObservers, { once: true });
+    else startPxpObservers();
+
+    // The perfume picture loads after the app starts, so it never delays the first screen.
+    initPerfumeBackground();
 
     // =========================================================================
     // 3. STATE MANAGEMENT & LOCALSTORAGE PERSISTENCE
@@ -8196,6 +8183,62 @@
     if (bootBanner) bootBanner.remove();
   </script>
   <script>
+    // Firebase, web fonts and the main app start only after the page load event.
+    // So the page finishes loading fast and the app WebView never hits its page timeout.
+    (function () {
+      window.__pxpAppStarting = true;
+      function loadScript(url) {
+        return new Promise(function (resolve, reject) {
+          var s = document.createElement('script');
+          s.src = url;
+          s.async = true;
+          s.onload = function () { resolve(); };
+          s.onerror = function () { reject(new Error('Could not load ' + url)); };
+          document.head.appendChild(s);
+        });
+      }
+      function loadPair(gstaticUrl, cdnUrl) {
+        return loadScript(gstaticUrl).catch(function () { return loadScript(cdnUrl); });
+      }
+      function loadFonts() {
+        try {
+          var l = document.createElement('link');
+          l.rel = 'stylesheet';
+          l.href = 'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap';
+          document.head.appendChild(l);
+        } catch (e) {}
+      }
+      function startApp() {
+        var srcEl = document.getElementById('pxpAppSource');
+        if (!srcEl) return;
+        var s = document.createElement('script');
+        s.text = srcEl.textContent || srcEl.innerText || '';
+        document.body.appendChild(s);
+        window.__pxpAppStarting = false;
+      }
+      function boot() {
+        loadFonts();
+        loadPair('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js', 'https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-app-compat.js')
+          .then(function () { return loadPair('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js', 'https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-auth-compat.js'); })
+          .then(function () { return loadPair('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js', 'https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-firestore-compat.js'); })
+          .then(function () {
+            if (typeof firebase === 'undefined' || typeof firebase.auth !== 'function' || typeof firebase.firestore !== 'function') {
+              throw new Error('Firebase library did not load');
+            }
+            startApp();
+          })
+          .catch(function () {
+            window.__pxpAppStarting = false;
+            if (typeof window.__pxpShowBootError === 'function') {
+              window.__pxpShowBootError('Could not load the app files. Check your internet connection, then reload.');
+            }
+          });
+      }
+      if (document.readyState === 'complete') setTimeout(boot, 0);
+      else window.addEventListener('load', function () { setTimeout(boot, 0); }, { once: true });
+    })();
+  </script>
+  <script>
     // PWA: register service worker on the website only.
     // Inside the app, drop old service-worker caches so updates show at once
     // and an old cached page can never leave the app on a blank screen.
@@ -8221,7 +8264,7 @@
         return;
       }
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('/sw.js?v=74').catch(function () {});
+        navigator.serviceWorker.register('/sw.js?v=75').catch(function () {});
       });
     })();
     // PWA: capture install prompt for the header button
